@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 export function SettingsTabBar({ children }: { children: ReactNode }) {
   return <div className="ls-settings-tabs flex min-w-0 overflow-x-auto overflow-y-hidden border-b border-[var(--ls-border-subtle)] shrink-0">{children}</div>;
@@ -13,8 +13,20 @@ export function TabBtn({
   onClick: () => void;
   children: ReactNode;
 }) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const button = buttonRef.current;
+    const bar = button?.closest<HTMLElement>(".ls-settings-tabs");
+    if (!active || !button || !bar) return;
+    const tabRect = button.getBoundingClientRect();
+    const barRect = bar.getBoundingClientRect();
+    if (tabRect.left < barRect.left) bar.scrollLeft += tabRect.left - barRect.left;
+    else if (tabRect.right > barRect.right) bar.scrollLeft += tabRect.right - barRect.right;
+  }, [active]);
+
   return (
     <button
+      ref={buttonRef}
       onClick={onClick}
       aria-pressed={active}
       className={`ls-button ${[
