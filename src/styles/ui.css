@@ -334,3 +334,28 @@
 .ls-sidebar .ls-field { background: #1b1b1e; }
 .ls-sidebar .ls-button--secondary { background: #222225; }
 .ls-meta input[type="checkbox"] { accent-color: var(--ls-primary); }
+
+@layer utilities {
+  .ls-char-sync { gap: 1.25rem; }
+  .ls-char-navigator { padding: 0.5rem 0; }
+  .ls-char-current-heading { margin-bottom: 0.75rem; }
+  .ls-char-current .ls-glyph-editor {
+    min-height: 6.5rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--ls-border-subtle);
+    border-radius: 0.5rem;
+    letter-spacing: 0.06em;
+  }
+  .ls-char-current .ls-glyph--selected {
+    background: var(--ls-accent);
+    color: var(--ls-canvas);
+    box-shadow: none;
+  }
+  .ls-char-readout { border-top: 0; padding-top: 0; }
+  .ls-char-timeline-controls { gap: 0.75rem; }
+  .ls-char-actions { padding-top: 1rem; }
+  @media (max-width: 74.999rem), (max-height: 53.125rem) {
+    .ls-char-sync { gap: 1rem; }
+    .ls-char-current .ls-glyph-editor { min-height: 4.5rem; padding: 0.625rem 0.75rem; }
+  }
+}

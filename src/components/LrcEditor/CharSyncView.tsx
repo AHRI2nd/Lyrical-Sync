@@ -639,8 +639,8 @@ export function CharSyncView({ onOpenShortcuts }: { onOpenShortcuts?: () => void
     setViewAnchor((visibleViewStart + visibleViewEnd) / 2 + dir * (visibleViewEnd - visibleViewStart) / 2);
   };
 
-  return <div className="flex flex-col flex-1 min-h-0 overflow-y-auto gap-4 pr-1">
-    <div className="flex flex-wrap items-center gap-2 px-2 py-1.5 border-b border-[var(--ls-border-subtle)] shrink-0">
+  return <div className="ls-char-sync flex flex-col flex-1 min-h-0 overflow-y-auto gap-4 pr-1">
+    <div className="ls-char-navigator flex flex-wrap items-center gap-2 px-2 py-1.5 border-b border-[var(--ls-border-subtle)] shrink-0">
       <button type="button" onClick={e => { gotoLine(lineIdx - 1); e.currentTarget.blur(); }} aria-label={t.charSync.prevLine} disabled={lineIdx <= 0}
         className="ls-button ls-button--compact ls-button--secondary hover:text-white disabled:opacity-30">‹</button>
       <LineDots lines={lines} activeIdx={lineIdx} onSelect={setActiveLineId} onPointerSelect={focusGlyphEditor} />
@@ -649,8 +649,8 @@ export function CharSyncView({ onOpenShortcuts }: { onOpenShortcuts?: () => void
       <span className="text-xs text-[var(--ls-text-secondary)] font-mono shrink-0">{lineIdx + 1}/{lines.length}</span>
       {onOpenShortcuts && <button type="button" onClick={onOpenShortcuts} className="ls-button ls-button--compact ls-button--secondary text-xs">{t.charSync.shortcuts}</button>}
     </div>
-    <div className="shrink-0 min-w-0">
-      <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--ls-text-secondary)] mb-3">
+    <div className="ls-char-current shrink-0 min-w-0">
+      <div className="ls-char-current-heading flex flex-wrap items-center gap-3 text-xs text-[var(--ls-text-secondary)] mb-3">
         <span>{t.charSync.currentLine}</span><span title={t.charSync.glyphProgress} className="font-mono tabular-nums">{glyphDone}/{glyphTotal}</span>
         <div className="ml-auto"><ClearGlyphTimings lineId={line.id} /></div>
       </div>
@@ -666,13 +666,13 @@ export function CharSyncView({ onOpenShortcuts }: { onOpenShortcuts?: () => void
       </div>
     </div>
     <div className="shrink-0 min-w-0">
-      <div className="flex items-center flex-wrap gap-x-3 gap-y-2 border-t border-[var(--ls-border-subtle)] pt-3 pb-3 text-xs">
+      <div className="ls-char-readout flex items-center flex-wrap gap-x-3 gap-y-2 border-t border-[var(--ls-border-subtle)] pt-3 pb-3 text-xs">
         <span className="text-[var(--ls-text-secondary)]">{t.charSync.selectedGlyph}</span>
         <span className="min-w-10 rounded border border-[var(--ls-border-subtle)] px-2 py-1 text-center text-[var(--ls-accent)] font-medium break-all">{readoutText}</span>
         <span className="text-[var(--ls-text-secondary)]">{t.charSync.selectedTime}</span>
         <span className="rounded border border-[var(--ls-border-subtle)] px-2 py-1 font-mono tabular-nums text-[var(--ls-text)]">{readoutTime}</span>
       </div>
-      <div className="flex items-center justify-between gap-2 flex-wrap mb-3 text-xs">
+      <div className="ls-char-timeline-controls flex items-center justify-between gap-2 flex-wrap mb-3 text-xs">
         <span className="text-[var(--ls-text-secondary)] font-mono tabular-nums">{t.charSync.displaySpan.replace("{seconds}", String(Number((visibleViewEnd - visibleViewStart).toFixed(2))))}</span>
         <div className="flex items-center flex-wrap gap-1.5">
           <button type="button" aria-label={t.charSync.prevWindow} onClick={e => { pan(-1); e.currentTarget.blur(); }} disabled={visibleViewStart <= 0}
@@ -699,7 +699,7 @@ export function CharSyncView({ onOpenShortcuts }: { onOpenShortcuts?: () => void
         <span className="font-mono tabular-nums">{loopLineId === line.id ? t.charSync.repeatLine : t.charSync.currentLine} {formatTimestamp(winStart)} — {formatTimestamp(repeatRange?.end ?? winEnd)}</span>
       </div>
     </div>
-    <div className="flex items-center justify-between gap-2 flex-wrap shrink-0 border-t border-[var(--ls-border-subtle)] pt-3">
+    <div className="ls-char-actions flex items-center justify-between gap-2 flex-wrap shrink-0 border-t border-[var(--ls-border-subtle)] pt-3">
       <div className="flex items-center gap-2 flex-wrap">
         <button type="button" onClick={e => { replayLine(); e.currentTarget.blur(); }} className="ls-button ls-button--compact ls-button--secondary text-xs">↺ {t.charSync.replayLine}</button>
         <button type="button" aria-label={t.charSync.repeatLine} aria-pressed={loopLineId === line.id} disabled={!canRepeat}
