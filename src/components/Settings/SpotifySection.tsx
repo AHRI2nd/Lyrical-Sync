@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useI18nStore } from "../../stores/useI18nStore";
 import { useServiceStore } from "../../stores/useServiceStore";
 
@@ -7,11 +7,13 @@ export function SpotifySection({
   onSaveClientId,
   spotifyMode,
   onToggleMode,
+  guide,
 }: {
   clientId: string;
   onSaveClientId: (v: string) => void;
   spotifyMode: boolean;
   onToggleMode: (v: boolean) => void;
+  guide?: ReactNode;
 }) {
   const { t } = useI18nStore();
   const { isLoggedIn, isReady, trackName, artistName, startLogin, logout } = useServiceStore();
@@ -45,7 +47,10 @@ export function SpotifySection({
     <div className="p-5 flex flex-col gap-5">
       {/* Client ID input */}
       <div className="flex flex-col gap-2">
-        <span className="text-sm font-semibold text-[var(--ls-text)]">{t.spotifyClientId}</span>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <span className="text-sm font-semibold text-[var(--ls-text)]">{t.spotifyClientId}</span>
+          {guide}
+        </div>
         <p className="text-xs text-[var(--ls-text-secondary)] leading-relaxed">{t.spotifyClientIdDesc}</p>
         <div className="flex gap-2 mt-1">
           <input

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useI18nStore } from "../../stores/useI18nStore";
@@ -22,7 +22,7 @@ interface PythonEnvInfo {
   pythonPath: string;
 }
 
-export function PythonEnvSection() {
+export function PythonEnvSection({ guide }: { guide?: ReactNode } = {}) {
   const { t } = useI18nStore();
   const mounted = useRef(true);
   const [info, setInfo] = useState<PythonEnvInfo | null>(null);
@@ -159,13 +159,12 @@ export function PythonEnvSection() {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-semibold text-[var(--ls-text)]">{t.settingsVenvTitle}</span>
-          <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded text-[var(--ls-playhead)] bg-[var(--ls-playhead)]/40">
-            {t.modelRequired}
-          </span>
-        </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-semibold text-[var(--ls-text)]">{t.settingsVenvTitle}</span>
+        <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded text-[var(--ls-playhead)] bg-[var(--ls-playhead)]/40">
+          {t.modelRequired}
+        </span>
+        <span className="ml-auto">{guide}</span>
         <button
           onClick={refresh}
           disabled={loading || downloading || installing}

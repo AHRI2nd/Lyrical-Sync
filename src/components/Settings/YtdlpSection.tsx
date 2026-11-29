@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -8,7 +8,7 @@ import { useSettingsStore } from "../../stores/useSettingsStore";
 import { useBusyStore } from "../../stores/useBusyStore";
 import { hasProxyCredentials } from "../../utils/proxyCredentials";
 
-export function YtdlpSection() {
+export function YtdlpSection({ guide }: { guide?: ReactNode } = {}) {
   const { t } = useI18nStore();
   const {
     ytdlpAudioQuality, ytdlpCookiesFile, ytdlpProxy, youtubeMode,
@@ -175,6 +175,10 @@ export function YtdlpSection() {
 
   return (
     <div className="p-5 flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <span className="text-sm font-semibold text-[var(--ls-text)]">{t.settingsTabYouTube}</span>
+        {guide}
+      </div>
       <p className="text-xs text-[var(--ls-text-secondary)] leading-relaxed">{t.ytdlpInfoText}</p>
 
       {/* 설치 상태 */}

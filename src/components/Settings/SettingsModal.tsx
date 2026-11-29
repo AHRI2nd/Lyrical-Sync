@@ -124,8 +124,7 @@ export function SettingsModal({
 
           {tab === "models" && (
             <div className="p-5 flex flex-col gap-5">
-              <GuideLink url={aiGuideUrl} label={t.settingsViewGuide} />
-              <PythonEnvSection />
+              <PythonEnvSection guide={<GuideLink url={aiGuideUrl} label={t.settingsViewGuide} />} />
               <div className="border-t border-[var(--ls-border-subtle)]" />
               <ModelDownloadSection />
             </div>
@@ -133,10 +132,8 @@ export function SettingsModal({
 
           {tab === "spotify" && (
             <>
-              <div className="px-5 pt-4">
-                <GuideLink url={spotifyGuideUrl} label={t.settingsViewGuide} />
-              </div>
               <SpotifySection
+                guide={<GuideLink url={spotifyGuideUrl} label={t.settingsViewGuide} />}
                 clientId={spotifyClientId}
                 onSaveClientId={setSpotifyClientId}
                 spotifyMode={spotifyMode}
@@ -154,12 +151,7 @@ export function SettingsModal({
           )}
 
           {tab === "youtube" && (
-            <>
-              <div className="px-5 pt-4">
-                <GuideLink url={youtubeGuideUrl} label={t.settingsViewGuide} />
-              </div>
-              <YtdlpSection />
-            </>
+            <YtdlpSection guide={<GuideLink url={youtubeGuideUrl} label={t.settingsViewGuide} />} />
           )}
         </div>
       </div>
@@ -169,10 +161,8 @@ export function SettingsModal({
 
 function GuideLink({ url, label }: { url: string; label: string }) {
   return (
-    <div className="flex justify-end">
-      <button onClick={() => openUrl(url)} className="ls-button px-2 py-1 text-xs text-[var(--ls-accent)] hover:text-[var(--ls-text)] transition-colors">
-        {label}
-      </button>
-    </div>
+    <button onClick={() => openUrl(url)} className="ls-button px-2 py-1 text-xs text-[var(--ls-text-secondary)] hover:text-[var(--ls-accent)] transition-colors">
+      {label}
+    </button>
   );
 }

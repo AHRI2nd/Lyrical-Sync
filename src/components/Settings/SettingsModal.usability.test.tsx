@@ -78,3 +78,15 @@ it('keeps the real updater dialog focused across download and result transitions
  screen.getByRole('button',{name:t.updater.update}).focus();act(()=>useUpdaterStore.setState({status:'downloading'}));expect(document.activeElement).toBe(screen.getByRole('dialog'));
  act(()=>useUpdaterStore.setState({status:'ready'}));screen.getByRole('button',{name:t.updater.restart}).focus();act(()=>useUpdaterStore.setState({status:'error',error:'Install failed'}));expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);expect(document.activeElement).toBe(screen.getByRole('button',{name:t.updater.close}));
 });
+
+it.each([
+ ['models', 'settingsVenvTitle'],
+ ['spotify', 'spotifyClientId'],
+ ['youtube', 'settingsTabYouTube'],
+] as const)('places the %s guide alongside its section title', (tab, key) => {
+ const t = useI18nStore.getState().t;
+ render(<SettingsModal onClose={() => {}} onUpdateFound={() => {}} initialTab={tab} />);
+ const title = screen.getAllByText(t[key]).at(-1)!;
+ const guide = screen.getByRole('button', { name: t.settingsViewGuide });
+ expect(title.parentElement?.contains(guide)).toBe(true);
+});
