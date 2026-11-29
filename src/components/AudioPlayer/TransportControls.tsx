@@ -57,19 +57,19 @@ export function TransportControls({
 
       <div className="ls-transport-main flex-1 flex items-center justify-evenly gap-0.5">
         <CtrlBtn onClick={() => skip(-5)} title={t.tooltipSkipBack5}>
-          <SkipBackIcon /><span aria-hidden="true" className="text-[10px] leading-none">5</span>
+          <SkipBackIcon /><span aria-hidden="true" className="ls-transport-duration">5</span>
         </CtrlBtn>
         <CtrlBtn onClick={() => skip(-1)} title={t.tooltipSkipBack1}>
-          <TriLeftIcon /><span aria-hidden="true" className="text-[10px] leading-none">1</span>
+          <TriLeftIcon /><span aria-hidden="true" className="ls-transport-duration">1</span>
         </CtrlBtn>
         <CtrlBtn onClick={togglePlay} disabled={!audioPath} title={t.tooltipPlayPause} accent>
           {isPlaying ? <PauseIcon /> : <PlayIcon />}
         </CtrlBtn>
         <CtrlBtn onClick={() => skip(1)} title={t.tooltipSkipFwd1}>
-          <span aria-hidden="true" className="text-[10px] leading-none">1</span><TriRightIcon />
+          <span aria-hidden="true" className="ls-transport-duration">1</span><TriRightIcon />
         </CtrlBtn>
         <CtrlBtn onClick={() => skip(5)} title={t.tooltipSkipFwd5}>
-          <span aria-hidden="true" className="text-[10px] leading-none">5</span><SkipFwdIcon />
+          <span aria-hidden="true" className="ls-transport-duration">5</span><SkipFwdIcon />
         </CtrlBtn>
       </div>
 

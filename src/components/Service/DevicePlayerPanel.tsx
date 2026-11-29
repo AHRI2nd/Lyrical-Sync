@@ -4,7 +4,7 @@ import { useI18nStore } from "../../stores/useI18nStore";
 import { TrackInfoHeader } from "../AudioPlayer/TrackInfoHeader";
 import { SeekBar } from "../AudioPlayer/SeekBar";
 import { CtrlBtn } from "../AudioPlayer/CtrlBtn";
-import { PlayIcon, PauseIcon, SkipBackIcon, SkipFwdIcon } from "../AudioPlayer/icons";
+import { PlayIcon, PauseIcon, SkipBackIcon, SkipFwdIcon, TriLeftIcon, TriRightIcon } from "../AudioPlayer/icons";
 
 // Device 패널의 컴팩트 컨트롤(원형 accent 없이 h-8 사각 버튼)로 고정한 CtrlBtn.
 function DeviceCtrlBtn(props: Omit<React.ComponentProps<typeof CtrlBtn>, "accentClass" | "baseClass">) {
@@ -52,13 +52,13 @@ export function DevicePlayerPanel() {
           <SkipBackIcon size={12} /><span className="text-[10px] font-bold ml-0.5">5</span>
         </DeviceCtrlBtn>
         <DeviceCtrlBtn disabled={!hasSession} onClick={() => deviceControls.skip(-1)} title={t.tooltipSkipBack1}>
-          <SkipBackIcon size={12} /><span className="text-[10px] font-bold ml-0.5">1</span>
+          <TriLeftIcon /><span className="text-[10px] font-bold ml-0.5">1</span>
         </DeviceCtrlBtn>
         <DeviceCtrlBtn disabled={!hasSession} onClick={deviceControls.togglePlay} title={t.tooltipPlayPause} accent>
           {isPlaying ? <PauseIcon size={14} /> : <PlayIcon size={14} />}
         </DeviceCtrlBtn>
         <DeviceCtrlBtn disabled={!hasSession} onClick={() => deviceControls.skip(1)} title={t.tooltipSkipFwd1}>
-          <span className="text-[10px] font-bold mr-0.5">1</span><SkipFwdIcon size={12} />
+          <span className="text-[10px] font-bold mr-0.5">1</span><TriRightIcon />
         </DeviceCtrlBtn>
         <DeviceCtrlBtn disabled={!hasSession} onClick={() => deviceControls.skip(5)} title={t.tooltipSkipFwd5}>
           <span className="text-[10px] font-bold mr-0.5">5</span><SkipFwdIcon size={12} />
