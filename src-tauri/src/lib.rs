@@ -799,6 +799,17 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_process::init())
+        .on_window_event(|window, event| {
+            #[cfg(target_os = "macos")]
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Focused(_)) {
+                // Reapply the configured native button inset after AppKit updates the title bar.
+                if let Ok(title) = window.title() {
+                    let _ = window.set_title(&title);
+                }
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (window, event);
+        })
         .setup(|app| {
             let grants_path = app.path().app_data_dir()?.join("recent-file-grants.json");
             app.manage(RecentFileGrants::open(grants_path).map_err(std::io::Error::other)?);
