@@ -52,7 +52,7 @@
   .ls-sidebar { min-width: 0; scrollbar-gutter: stable; }
   .ls-sidebar-width { width: clamp(18rem, 25.5vw, 25rem); }
   .ls-transport .ls-button--play { flex-shrink: 0; }
-  .ls-transport .ls-button:not(.ls-button--play) { background: transparent; border-color: transparent; }
+  .ls-transport .ls-button:not(.ls-button--play) { background: color-mix(in srgb, var(--ls-control) 45%, var(--ls-canvas)); border-color: color-mix(in srgb, var(--ls-border-subtle) 55%, var(--ls-canvas)); }
   .ls-transport .ls-button:not(.ls-button--play):hover:not(:disabled),
   .ls-transport .ls-button:not(.ls-button--play)[aria-expanded="true"] { background: var(--ls-control); border-color: var(--ls-border-subtle); }
   .ls-transport .ls-button--play { background: var(--ls-primary); border-color: transparent; color: var(--ls-on-primary); border-radius: 0.4375rem; }
