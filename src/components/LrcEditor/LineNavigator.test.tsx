@@ -67,3 +67,16 @@ it("reveals the selected line without scrolling surrounding content", () => {
   expect(navigator.scrollLeft).toBe(40);
   expect(document.activeElement).not.toBe(second);
 });
+
+it("keeps manual scroll when timings change on the selected line", () => {
+  const lines = [{ id: "a", text: "First", timestamp: null }];
+  const { container, rerender, getByRole } = render(<LineNavigator lines={lines} activeIdx={0} onSelect={() => {}} />);
+  const navigator = container.querySelector<HTMLElement>(".ls-line-navigator")!;
+  const selected = getByRole("button", { name: "1. First" });
+  const rectangle = (left: number, right: number) => ({ left, right, top: 0, bottom: 20, width: right - left, height: 20, x: left, y: 0, toJSON: () => ({}) });
+  vi.spyOn(navigator, "getBoundingClientRect").mockReturnValue(rectangle(100, 300));
+  vi.spyOn(selected, "getBoundingClientRect").mockReturnValue(rectangle(20, 30));
+  navigator.scrollLeft = 200;
+  rerender(<LineNavigator lines={[{ ...lines[0], syllables: [{ text: "First", time: 0 }] }]} activeIdx={0} onSelect={() => {}} />);
+  expect(navigator.scrollLeft).toBe(200);
+});
