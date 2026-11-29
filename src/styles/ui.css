@@ -338,7 +338,7 @@
 @layer utilities {
   .ls-char-sync { gap: 1.25rem; }
   .ls-char-navigator { padding: 0.5rem 0; }
-  .ls-char-current-heading { margin-bottom: 0.75rem; font-size: 0.9375rem; }
+  .ls-readable .ls-char-current-heading { margin-bottom: 0.75rem; font-size: 0.9375rem; }
   .ls-char-current .ls-glyph-editor {
     min-height: 6.5rem;
     padding: 1rem 1.25rem;
@@ -351,8 +351,8 @@
     color: var(--ls-canvas);
     box-shadow: none;
   }
-  .ls-char-readout { border-top: 0; padding-top: 0; font-size: 0.875rem; }
-  .ls-char-timeline-controls { gap: 0.75rem; font-size: 0.875rem; }
+  .ls-readable .ls-char-readout { border-top: 0; padding-top: 0; font-size: 0.875rem; }
+  .ls-readable .ls-char-timeline-controls { gap: 0.75rem; font-size: 0.875rem; }
   .ls-char-actions { padding-top: 1rem; }
   @media (max-width: 74.999rem), (max-height: 53.125rem) {
     .ls-char-sync { gap: 1rem; }
