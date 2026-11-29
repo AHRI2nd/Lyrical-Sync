@@ -22,7 +22,7 @@ it('keeps Spotify settings labels translated in all supported languages', () => 
 
 it('keeps Spotify setup text aligned with the runtime redirect URI', () => {
   for (const lang of ['ko', 'en', 'ja'] as const) {
-    expect(translations[lang].spotifyClientIdDesc).toContain(SPOTIFY_REDIRECT_URI);
+    expect(translations[lang].spotifySetupRedirect).toContain(SPOTIFY_REDIRECT_URI);
     expect(JSON.stringify(translations[lang].helpSpotifySteps)).toContain(SPOTIFY_REDIRECT_URI);
     expect(JSON.stringify(translations[lang])).not.toContain('54321');
     expect(JSON.stringify(translations[lang])).not.toContain('lyricsync://callback');

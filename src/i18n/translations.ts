@@ -558,7 +558,10 @@ export interface Translations {
   spotifyModeActive: string;
   spotifyModeLocal: string;
   spotifyConnectFirst: string;
-  spotifyClientIdDesc: string;
+  spotifySetupCreateApp: string;
+  spotifySetupRedirect: string;
+  spotifySetupSaveId: string;
+  spotifyConnectError: string;
   spotifyClientIdNeedsSave: string;
   spotifyClientIdPlaceholder: string;
   spotifyClientIdSave: string;
@@ -1256,7 +1259,10 @@ const ko: Translations = {
   spotifyModeActive: "Spotify 플레이어 사용 중",
   spotifyModeLocal: "일반 오디오 파일 모드",
   spotifyConnectFirst: "먼저 Spotify에 연결하세요",
-  spotifyClientIdDesc: "Spotify Developer 대시보드에서 앱을 만들고 Client ID를 입력하세요. Redirect URI에 http://127.0.0.1:8888/callback 을 추가해야 합니다.",
+  spotifySetupCreateApp: "Spotify Developer 대시보드에서 앱을 만드세요.",
+  spotifySetupRedirect: "앱의 Redirect URI에 http://127.0.0.1:8888/callback 을 추가하세요.",
+  spotifySetupSaveId: "Client ID를 아래에 입력하고 저장한 후 Spotify에 연결하세요.",
+  spotifyConnectError: "Spotify에 연결하지 못했습니다. Client ID와 Redirect URI를 확인하고 다시 시도하세요.",
   spotifyClientIdNeedsSave: "표시된 Client ID를 사용하려면 먼저 저장하세요.",
   spotifyClientIdPlaceholder: "Spotify Client ID를 입력하세요",
   spotifyClientIdSave: "저장",
@@ -1955,7 +1961,10 @@ const en: Translations = {
   spotifyModeActive: "Spotify player is active",
   spotifyModeLocal: "Local audio file mode",
   spotifyConnectFirst: "Connect to Spotify first",
-  spotifyClientIdDesc: "Create an app on the Spotify Developer Dashboard and enter your Client ID. Add http://127.0.0.1:8888/callback as a Redirect URI.",
+  spotifySetupCreateApp: "Create an app in the Spotify Developer Dashboard.",
+  spotifySetupRedirect: "Add http://127.0.0.1:8888/callback to the app’s Redirect URIs.",
+  spotifySetupSaveId: "Enter and save the Client ID below, then connect to Spotify.",
+  spotifyConnectError: "Could not connect to Spotify. Check your Client ID and Redirect URI, then try again.",
   spotifyClientIdNeedsSave: "Save the displayed Client ID before connecting.",
   spotifyClientIdPlaceholder: "Enter your Spotify Client ID",
   spotifyClientIdSave: "Save",
@@ -2653,7 +2662,10 @@ const ja: Translations = {
   spotifyModeActive: "Spotifyプレーヤーを使用中",
   spotifyModeLocal: "ローカル音声ファイルモード",
   spotifyConnectFirst: "先にSpotifyに接続してください",
-  spotifyClientIdDesc: "Spotify Developerダッシュボードでアプリを作成し、クライアントIDを入力してください。リダイレクトURIにhttp://127.0.0.1:8888/callbackを追加する必要があります。",
+  spotifySetupCreateApp: "Spotify Developerダッシュボードでアプリを作成します。",
+  spotifySetupRedirect: "アプリのRedirect URIに http://127.0.0.1:8888/callback を追加します。",
+  spotifySetupSaveId: "以下にClient IDを入力して保存し、Spotifyに接続します。",
+  spotifyConnectError: "Spotifyに接続できませんでした。Client IDとRedirect URIを確認して再試行してください。",
   spotifyClientIdNeedsSave: "接続する前に、表示されているClient IDを保存してください。",
   spotifyClientIdPlaceholder: "Spotify クライアントIDを入力",
   spotifyClientIdSave: "保存",

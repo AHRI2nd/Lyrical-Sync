@@ -31,3 +31,27 @@ it("names the Spotify client ID field and mode switch", () => {
   expect(screen.getByRole("textbox", { name: t.spotifyClientId })).toBeTruthy();
   expect(screen.getByRole("switch", { name: t.spotifyModeToggle })).toBeTruthy();
 });
+
+it('explains Spotify setup in separate ordered steps', () => {
+  const { t } = useI18nStore.getState();
+  render(<SpotifySection clientId="" onSaveClientId={() => {}} spotifyMode={false} onToggleMode={() => {}} />);
+  const steps = screen.getByRole('list').querySelectorAll('li');
+  expect(steps).toHaveLength(3);
+  expect(steps[0].textContent).toBe(t.spotifySetupCreateApp);
+  expect(steps[1].textContent).toContain('http://127.0.0.1:8888/callback');
+  expect(steps[2].textContent).toBe(t.spotifySetupSaveId);
+});
+
+it('shows a localized recovery message instead of raw connection errors', async () => {
+  const service = await import('../../stores/useServiceStore');
+  const original = service.useServiceStore.getState();
+  const startLogin = vi.fn().mockRejectedValue(new Error('sensitive internal detail'));
+  service.useServiceStore.setState({ isLoggedIn: false, startLogin });
+  try {
+    const t = useI18nStore.getState().t;
+    render(<SpotifySection clientId="saved-id" onSaveClientId={() => {}} spotifyMode={false} onToggleMode={() => {}} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: t.spotifyConnect }));
+    expect((await screen.findByRole('alert')).textContent).toBe(t.spotifyConnectError);
+    expect(screen.queryByText(/sensitive internal detail/)).toBeNull();
+  } finally { service.useServiceStore.setState({ startLogin: original.startLogin, isLoggedIn: original.isLoggedIn }); }
+});

@@ -37,7 +37,7 @@ export function SpotifySection({
     } catch (e) {
       setError(String(e).includes("spotify_callback_listener_unavailable")
         ? t.toast.spotifyCallbackListenerUnavailable
-        : String(e));
+        : t.spotifyConnectError);
     } finally {
       setConnecting(false);
     }
@@ -51,7 +51,11 @@ export function SpotifySection({
           <span className="text-sm font-semibold text-[var(--ls-text)]">{t.spotifyClientId}</span>
           {guide}
         </div>
-        <p className="text-xs text-[var(--ls-text-secondary)] leading-relaxed">{t.spotifyClientIdDesc}</p>
+        <ol className="list-decimal pl-4 text-xs text-[var(--ls-text-secondary)] leading-relaxed">
+          <li>{t.spotifySetupCreateApp}</li>
+          <li>{t.spotifySetupRedirect}</li>
+          <li>{t.spotifySetupSaveId}</li>
+        </ol>
         <div className="flex gap-2 mt-1">
           <input
             type="text"
@@ -108,7 +112,7 @@ export function SpotifySection({
               {connecting ? t.spotifyConnecting : t.spotifyConnect}
             </button>
             {error && (
-              <span className="text-xs text-red-400 break-all">{error}</span>
+              <span role="alert" className="text-xs text-red-400">{error}</span>
             )}
           </>
         )}
