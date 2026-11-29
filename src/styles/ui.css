@@ -49,10 +49,10 @@
   .ls-ytdlp-row .ls-settings-range__controls { flex: 2 1 20rem; }
   .ls-settings-range__controls .ls-range { flex: 1 1 5rem; min-width: 3rem; }
   .ls-sidebar { min-width: 0; scrollbar-gutter: stable; }
-  .ls-sidebar-width { width: clamp(18rem, 27.55vw, 27rem); }
+  .ls-sidebar-width { width: clamp(18rem, 25.5vw, 25rem); }
   .ls-transport .ls-button--play { flex-shrink: 0; }
   .ls-transport .ls-button:not(.ls-button--play) { background: var(--ls-control); border-color: var(--ls-border-subtle); }
-  .ls-transport .ls-button--play { background: var(--ls-control); border-color: var(--ls-border-subtle); color: var(--ls-text); }
+  .ls-transport .ls-button--play { background: var(--ls-primary); border-color: transparent; color: var(--ls-on-primary); border-radius: 0.4375rem; }
   .ls-transport .ls-button--play:disabled { opacity: .55; }
 
   .ls-button {
@@ -139,9 +139,9 @@
     .ls-header-file-icon { display: inline-flex; flex: none; color: var(--ls-text); }
     .ls-header-file-trigger { max-width: min(32rem, 100%); min-height: 2rem; }
     .ls-header-filename { font-size: 1rem; }
-    .ls-readable .ls-player { gap: 1.5rem; padding-left: 1.5rem; padding-right: 1.25rem; padding-top: 1.625rem; }
+    .ls-readable .ls-player { gap: 1rem; padding-left: 1.25rem; padding-right: 1.25rem; padding-top: 1.25rem; }
     .ls-view-mode-button { min-height: 2.5rem; font-size: 0.875rem; }
-    .ls-readable .ls-meta { gap: 1.5rem; margin-top: 0.625rem; padding-left: 1.5rem; padding-right: 1.125rem; padding-top: 1.375rem; }
+    .ls-readable .ls-meta { gap: 1rem; margin-top: 0; padding-left: 1.25rem; padding-right: 1.25rem; padding-top: 1.125rem; }
     .ls-meta-actions { gap: 0.75rem; }
     .ls-readable .ls-meta > .grid { row-gap: 0.75rem; }
     .ls-readable .ls-meta > .relative { margin-top: 0.4375rem; }
@@ -155,7 +155,7 @@
   @media (min-width: 90rem) {
     .ls-header-command-separator { display: block; flex: none; height: 1.5rem; width: 1px; margin-left: 0.75rem; margin-right: 0.75rem; background: var(--ls-border-subtle); }
     .ls-readable .ls-transport .ls-button:not(.ls-button--play):not(.ls-button--compact) { width: 2.25rem; min-width: 2.25rem; height: 2.25rem; min-height: 2.25rem; }
-    .ls-readable .ls-transport .ls-button--play { width: 3.25rem; min-width: 3.25rem; height: 3.25rem; min-height: 3.25rem; }
+    .ls-readable .ls-transport .ls-button--play { width: 2.75rem; min-width: 2.75rem; height: 2.75rem; min-height: 2.75rem; }
     .ls-readable .ls-audio-open-button { min-width: 9rem; min-height: 2.375rem; font-size: 1rem; }
     .ls-readable .ls-audio-open-controls > .relative > button { min-width: 5.875rem; min-height: 2.375rem; font-size: 1rem; }
     .ls-readable .ls-transport { margin-bottom: -0.4375rem; }
