@@ -133,7 +133,9 @@
   .ls-sidebar-utilities > [data-modal-focus-peer="help"] { display: none; }
   .ls-app-header.ls-app-header--mac-overlay {
     padding-left: calc(5.75rem / var(--ls-ui-scale, 1));
-    min-height: calc(42px / var(--ls-ui-scale, 1));
+    padding-top: 0;
+    padding-bottom: 0;
+    min-height: calc(32px / var(--ls-ui-scale, 1));
   }
   .ls-sidebar > .ls-panel + .ls-panel { border-top-color: var(--ls-border-subtle); }
   .ls-transport .ls-button:not(.ls-button--play):not(.ls-button--compact) { width: 2rem; min-width: 2rem; height: 2rem; min-height: 2rem; padding: 0.125rem; gap: 0; }
