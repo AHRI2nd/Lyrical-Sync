@@ -25,6 +25,7 @@ export const LineNavigator = memo(function LineNavigator({
   onPointerSelect?: () => void;
 }) {
   const navigatorRef = useRef<HTMLDivElement>(null);
+  const activeId = lines[activeIdx]?.id;
   useLayoutEffect(() => {
     const navigator = navigatorRef.current;
     const selected = navigator?.querySelector<HTMLElement>('button[aria-pressed="true"]');
@@ -33,7 +34,7 @@ export const LineNavigator = memo(function LineNavigator({
     const item = selected.getBoundingClientRect();
     if (item.left < viewport.left) navigator.scrollLeft += item.left - viewport.left;
     else if (item.right > viewport.right) navigator.scrollLeft += item.right - viewport.right;
-  }, [activeIdx, lines]);
+  }, [activeIdx, activeId]);
 
   return (
     <div ref={navigatorRef} className="ls-line-navigator flex-1 flex items-center gap-1.5 overflow-x-auto px-1 py-1">
