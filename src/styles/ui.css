@@ -18,8 +18,6 @@
 @layer components {
   .ls-header-separator, .ls-header-command-separator, .ls-header-file-icon { display: none; }
   .ls-header-utilities { display: flex; }
-  .ls-sidebar-utilities > [data-modal-focus-peer="settings"],
-  .ls-sidebar-utilities > [data-modal-focus-peer="help"] { display: none; }
   .ls-header-file-trigger { padding: 0; max-width: 100%; }
   .ls-header-file-menu-content { width: 15rem; }
   .ls-header-file-menu-mode > div,
@@ -126,6 +124,8 @@
 }
 
 @layer utilities {
+  .ls-sidebar-utilities > [data-modal-focus-peer="settings"],
+  .ls-sidebar-utilities > [data-modal-focus-peer="help"] { display: none; }
   .ls-app-header.ls-app-header--mac-overlay {
     padding-left: calc(5.75rem / var(--ls-ui-scale, 1));
     min-height: calc(42px / var(--ls-ui-scale, 1));
