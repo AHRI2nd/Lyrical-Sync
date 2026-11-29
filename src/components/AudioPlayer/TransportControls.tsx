@@ -43,7 +43,7 @@ export function TransportControls({
 
   return (
     // relative를 행 전체에 두어 팝오버가 좁은 카드 폭(우측 정렬) 안에 들어오게 함
-    <div className="ls-transport relative flex items-center gap-0.5" ref={moreRef} onKeyDown={(event) => {
+    <div className="ls-transport relative flex items-center gap-1" ref={moreRef} onKeyDown={(event) => {
       if (event.key === "Escape" && showMore && !isComposingKeyEvent(event.nativeEvent)) {
         event.preventDefault();
         event.stopPropagation();
@@ -55,7 +55,7 @@ export function TransportControls({
         <StopIcon />
       </CtrlBtn>
 
-      <div className="flex-1 flex items-center justify-evenly gap-0.5">
+      <div className="ls-transport-main flex-1 flex items-center justify-evenly gap-0.5">
         <CtrlBtn onClick={() => skip(-5)} title={t.tooltipSkipBack5}>
           <SkipBackIcon /><span aria-hidden="true" className="text-[10px] leading-none">5</span>
         </CtrlBtn>

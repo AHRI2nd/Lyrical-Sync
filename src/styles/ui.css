@@ -52,7 +52,9 @@
   .ls-sidebar { min-width: 0; scrollbar-gutter: stable; }
   .ls-sidebar-width { width: clamp(18rem, 25.5vw, 25rem); }
   .ls-transport .ls-button--play { flex-shrink: 0; }
-  .ls-transport .ls-button:not(.ls-button--play) { background: var(--ls-control); border-color: var(--ls-border-subtle); }
+  .ls-transport .ls-button:not(.ls-button--play) { background: transparent; border-color: transparent; }
+  .ls-transport .ls-button:not(.ls-button--play):hover:not(:disabled),
+  .ls-transport .ls-button:not(.ls-button--play)[aria-expanded="true"] { background: var(--ls-control); border-color: var(--ls-border-subtle); }
   .ls-transport .ls-button--play { background: var(--ls-primary); border-color: transparent; color: var(--ls-on-primary); border-radius: 0.4375rem; }
   .ls-transport .ls-button--play:disabled { opacity: .55; }
 
@@ -157,13 +159,6 @@
   }
   @media (min-width: 90rem) {
     .ls-header-command-separator { display: block; flex: none; height: 1.5rem; width: 1px; margin-left: 0.75rem; margin-right: 0.75rem; background: var(--ls-border-subtle); }
-    .ls-readable .ls-transport .ls-button:not(.ls-button--play):not(.ls-button--compact) { width: 2.25rem; min-width: 2.25rem; height: 2.25rem; min-height: 2.25rem; }
-    .ls-readable .ls-transport .ls-button--play { width: 2.75rem; min-width: 2.75rem; height: 2.75rem; min-height: 2.75rem; }
-    .ls-readable .ls-audio-open-button { min-width: 9rem; min-height: 2.375rem; font-size: 1rem; }
-    .ls-readable .ls-audio-open-controls > .relative > button { min-width: 5.875rem; min-height: 2.375rem; font-size: 1rem; }
-    .ls-readable .ls-transport { margin-bottom: -0.4375rem; }
-    .ls-readable .ls-transport { margin-left: 0.1875rem; margin-right: 0.3125rem; }
-    .ls-readable .ls-audio-open-controls { margin-bottom: -0.1875rem; margin-left: 0.1875rem; margin-right: 0.375rem; }
     .ls-readable .ls-audio-range-row { margin-right: 0.3125rem; }
     .ls-readable .ls-view-mode-toggle { margin-left: 0.1875rem; margin-right: 1rem; }
     .ls-readable .ls-audio-volume-row { margin-bottom: 0.125rem; }
