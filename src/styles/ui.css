@@ -369,3 +369,10 @@
     .ls-editor-panel--character .ls-sync-mode-tabs > .ls-button { font-size: 0.875rem; }
   }
 }
+
+@layer utilities {
+  .ls-char-waveform { border-color: var(--ls-border-subtle); }
+  .ls-char-waveform-ruler { font-size: 0.75rem; }
+  .ls-char-timeline-controls .ls-button { min-height: 1.75rem; }
+  .ls-char-actions .ls-button--primary { min-height: 2rem; }
+}

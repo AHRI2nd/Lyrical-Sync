@@ -48,8 +48,8 @@ export const CharWaveformPanel = memo(function CharWaveformPanel({ laneRef, onPo
   const timed = syllables.map((s, index) => ({ s, index }))
     .filter(({ s }) => s.time !== null && Number.isFinite(s.time) && isStampable(s) && s.time >= start && s.time <= end);
   return <div className="shrink-0 min-w-0">
-    <div className="shrink-0 min-w-0 overflow-hidden rounded-lg border border-[var(--ls-border-subtle)]/70 bg-[var(--ls-canvas)]">
-    <div aria-label={t.charSync.timeRuler} className="relative h-8 border-b border-[var(--ls-border-subtle)] text-[11px] text-[var(--ls-text-secondary)] font-mono tabular-nums">
+    <div className="ls-char-waveform shrink-0 min-w-0 overflow-hidden rounded-lg border border-[var(--ls-border-subtle)]/70 bg-[var(--ls-canvas)]">
+    <div aria-label={t.charSync.timeRuler} className="ls-char-waveform-ruler relative h-8 border-b border-[var(--ls-border-subtle)] text-[11px] text-[var(--ls-text-secondary)] font-mono tabular-nums">
       {ticks.map(tick => <span key={tick.time} style={{ left: `${tick.percent}%`, transform: "translateX(-50%)" }}
         className="absolute top-1.5 whitespace-nowrap">{formatTimestamp(tick.time)}</span>)}
     </div>
