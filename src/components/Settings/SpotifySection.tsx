@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useI18nStore } from "../../stores/useI18nStore";
 import { useServiceStore } from "../../stores/useServiceStore";
 
@@ -16,6 +16,7 @@ export function SpotifySection({
   guide?: ReactNode;
 }) {
   const { t } = useI18nStore();
+  const modeReasonId = useId();
   const { isLoggedIn, isReady, trackName, artistName, startLogin, logout } = useServiceStore();
   const [draft, setDraft] = useState(clientId);
   const [saved, setSaved] = useState(false);
@@ -127,6 +128,7 @@ export function SpotifySection({
           <span className="text-xs text-[var(--ls-text-secondary)]">
             {spotifyMode ? t.spotifyModeActive : t.spotifyModeLocal}
           </span>
+          {!isLoggedIn && <span id={modeReasonId} className="text-xs text-[var(--ls-text-secondary)]">{t.spotifyConnectFirst}</span>}
         </div>
         <button
           onClick={() => onToggleMode(!spotifyMode)}
@@ -139,7 +141,7 @@ export function SpotifySection({
           role="switch"
           aria-label={t.spotifyModeToggle}
           aria-checked={spotifyMode}
-          title={!isLoggedIn ? t.spotifyConnectFirst : undefined}
+          aria-describedby={!isLoggedIn ? modeReasonId : undefined}
         >
           <span
             className={[

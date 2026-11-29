@@ -205,3 +205,13 @@ it('does not keep offering an update when the refreshed latest-release lookup fa
 
   expect(screen.queryByRole('button', { name: useI18nStore.getState().t.ytdlpUpdate })).toBeNull();
 });
+
+it('names the YouTube switch and explains why it is unavailable', async () => {
+  invoke.mockImplementation(async (command: string) => command === 'check_ytdlp' ? null : undefined);
+  const t = useI18nStore.getState().t;
+  render(<YtdlpSection />);
+  const mode = await screen.findByRole('switch', { name: t.youtubeModeLabel });
+  const reason = await screen.findByText(t.youtubeModeRequiresYtdlp);
+  expect(mode.getAttribute('aria-describedby')).toBe(reason.id);
+  expect((mode as HTMLButtonElement).disabled).toBe(true);
+});

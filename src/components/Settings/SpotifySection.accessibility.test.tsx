@@ -55,3 +55,16 @@ it('shows a localized recovery message instead of raw connection errors', async 
     expect(screen.queryByText(/sensitive internal detail/)).toBeNull();
   } finally { service.useServiceStore.setState({ startLogin: original.startLogin, isLoggedIn: original.isLoggedIn }); }
 });
+
+it('shows and associates the reason Spotify mode is unavailable', async () => {
+  const service = await import('../../stores/useServiceStore');
+  const loggedIn = service.useServiceStore.getState().isLoggedIn;
+  service.useServiceStore.setState({ isLoggedIn: false });
+  try {
+    const t = useI18nStore.getState().t;
+    render(<SpotifySection clientId="" onSaveClientId={() => {}} spotifyMode={false} onToggleMode={() => {}} />);
+    const reason = screen.getByText(t.spotifyConnectFirst);
+    const mode = screen.getByRole('switch', { name: t.spotifyModeToggle });
+    expect(mode.getAttribute('aria-describedby')).toBe(reason.id);
+  } finally { service.useServiceStore.setState({ isLoggedIn: loggedIn }); }
+});

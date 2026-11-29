@@ -640,6 +640,7 @@ export interface Translations {
   youtubeOpenLink: string;
   youtubeModalTitle: string;
   youtubeModeLabel: string;
+  youtubeModeRequiresYtdlp: string;
   youtubeModeOn: string;
   youtubeModeOff: string;
 }
@@ -1341,6 +1342,7 @@ const ko: Translations = {
   youtubeOpenLink: "YouTube 링크",
   youtubeModalTitle: "YouTube 오디오 불러오기",
   youtubeModeLabel: "YouTube 모드",
+  youtubeModeRequiresYtdlp: "YouTube 모드를 사용하려면 먼저 yt-dlp를 설치하세요.",
   youtubeModeOn: "YouTube 플레이어 사용 중",
   youtubeModeOff: "일반 오디오 파일 모드",
 };
@@ -2043,6 +2045,7 @@ const en: Translations = {
   youtubeOpenLink: "YouTube Link",
   youtubeModalTitle: "Load YouTube Audio",
   youtubeModeLabel: "YouTube Mode",
+  youtubeModeRequiresYtdlp: "Install yt-dlp first to use YouTube mode.",
   youtubeModeOn: "YouTube player active",
   youtubeModeOff: "Normal audio file mode",
 };
@@ -2744,6 +2747,7 @@ const ja: Translations = {
   youtubeOpenLink: "YouTubeリンク",
   youtubeModalTitle: "YouTubeオーディオを読み込む",
   youtubeModeLabel: "YouTubeモード",
+  youtubeModeRequiresYtdlp: "YouTubeモードを使うには、先にyt-dlpをインストールしてください。",
   youtubeModeOn: "YouTubeプレイヤー使用中",
   youtubeModeOff: "通常のオーディオファイルモード",
 };

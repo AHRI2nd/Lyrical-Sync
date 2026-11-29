@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -10,6 +10,7 @@ import { hasProxyCredentials } from "../../utils/proxyCredentials";
 
 export function YtdlpSection({ guide }: { guide?: ReactNode } = {}) {
   const { t } = useI18nStore();
+  const modeReasonId = useId();
   const {
     ytdlpAudioQuality, ytdlpCookiesFile, ytdlpProxy, youtubeMode,
     setYtdlpAudioQuality, setYtdlpCookiesFile, setYtdlpProxy, setYoutubeMode,
@@ -257,6 +258,7 @@ export function YtdlpSection({ guide }: { guide?: ReactNode } = {}) {
           <span className="text-xs text-[var(--ls-text-secondary)]">
             {youtubeMode && isInstalled ? t.youtubeModeOn : t.youtubeModeOff}
           </span>
+          {!checking && !isInstalled && <span id={modeReasonId} className="text-xs text-[var(--ls-text-secondary)]">{t.youtubeModeRequiresYtdlp}</span>}
         </div>
         <button
           onClick={() => setYoutubeMode(!youtubeMode)}
@@ -268,7 +270,8 @@ export function YtdlpSection({ guide }: { guide?: ReactNode } = {}) {
           ].join(" ")}`}
           role="switch"
           aria-checked={youtubeMode}
-          title={!isInstalled ? t.ytdlpNotInstalled : undefined}
+          aria-label={t.youtubeModeLabel}
+          aria-describedby={!checking && !isInstalled ? modeReasonId : undefined}
         >
           <span
             className={[
