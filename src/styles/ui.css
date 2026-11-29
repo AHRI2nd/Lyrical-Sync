@@ -365,7 +365,7 @@
 
 @layer utilities {
   @media (min-width: 90rem) {
-    .ls-editor-panel--character .ls-editor-toolbar { padding-bottom: 1rem; }
+    .ls-editor-panel--character .ls-editor-toolbar { padding-bottom: 1.625rem; }
     .ls-editor-panel--character .ls-editor-toolbar > div:first-child { column-gap: 1.5rem; }
     .ls-editor-panel--character .ls-editor-toolbar h2 { font-size: 1.375rem; }
     .ls-editor-panel--character .ls-sync-mode-tabs { transform: none; }
@@ -378,4 +378,13 @@
   .ls-char-waveform-ruler { font-size: 0.75rem; }
   .ls-char-timeline-controls .ls-button { min-height: 1.75rem; }
   .ls-char-actions .ls-button--primary { min-height: 2rem; }
+}
+
+@layer utilities {
+  @media (min-width: 90rem) and (min-height: 53.125rem) {
+    .ls-char-navigator { min-height: 4rem; }
+    .ls-char-navigator .ls-line-navigator { flex: 0 1 20rem; }
+    .ls-readable .ls-char-current-heading { margin-bottom: 1rem; }
+    .ls-readable .ls-char-readout { padding-block: 0.5rem 1rem; }
+  }
 }

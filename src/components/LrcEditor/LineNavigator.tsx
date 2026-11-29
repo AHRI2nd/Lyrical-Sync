@@ -25,7 +25,7 @@ export const LineNavigator = memo(function LineNavigator({
   onPointerSelect?: () => void;
 }) {
   return (
-    <div className="flex-1 flex items-center gap-1.5 overflow-x-auto px-1 py-1">
+    <div className="ls-line-navigator flex-1 flex items-center gap-1.5 overflow-x-auto px-1 py-1">
       {lines.map((l, i) => {
         const st = lineSyncState(l);
         const active = i === activeIdx;
