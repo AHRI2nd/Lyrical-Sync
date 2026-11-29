@@ -359,3 +359,13 @@
     .ls-char-current .ls-glyph-editor { min-height: 4.5rem; padding: 0.625rem 0.75rem; }
   }
 }
+
+@layer utilities {
+  @media (min-width: 90rem) {
+    .ls-editor-panel--character .ls-editor-toolbar { padding-bottom: 1rem; }
+    .ls-editor-panel--character .ls-editor-toolbar > div:first-child { column-gap: 1.5rem; }
+    .ls-editor-panel--character .ls-editor-toolbar h2 { font-size: 1.375rem; }
+    .ls-editor-panel--character .ls-sync-mode-tabs { transform: none; }
+    .ls-editor-panel--character .ls-sync-mode-tabs > .ls-button { font-size: 0.875rem; }
+  }
+}
