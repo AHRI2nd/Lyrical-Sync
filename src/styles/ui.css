@@ -57,6 +57,9 @@
   .ls-transport .ls-button:not(.ls-button--play)[aria-expanded="true"] { background: var(--ls-control); border-color: var(--ls-border-subtle); }
   .ls-transport .ls-button--play { background: var(--ls-primary); border-color: transparent; color: var(--ls-on-primary); border-radius: 0.4375rem; }
   .ls-transport .ls-button--play:disabled { opacity: .55; }
+  .ls-speed-control { border: 1px solid var(--ls-border-subtle); border-radius: 0.4375rem; background: var(--ls-control); }
+  .ls-speed-control .ls-button { width: 1.75rem; min-width: 1.75rem; height: 2rem; min-height: 2rem; padding: 0; }
+  .ls-speed-value { min-width: 3.5rem; text-align: center; font-size: 0.8125rem; color: var(--ls-text); }
 
   .ls-button {
     display: inline-flex;
