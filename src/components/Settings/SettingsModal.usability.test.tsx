@@ -86,7 +86,8 @@ it.each([
 ] as const)('places the %s guide alongside its section title', (tab, key) => {
  const t = useI18nStore.getState().t;
  render(<SettingsModal onClose={() => {}} onUpdateFound={() => {}} initialTab={tab} />);
- const title = screen.getAllByText(t[key]).at(-1)!;
+ const titles = screen.getAllByText(t[key]);
+ const title = titles[titles.length - 1];
  const guide = screen.getByRole('button', { name: t.settingsViewGuide });
  expect(title.parentElement?.contains(guide)).toBe(true);
 });
