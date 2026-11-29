@@ -53,3 +53,17 @@ it("preserves focus for a synthetic assistive click", () => {
   expect(pointer).not.toHaveBeenCalled();
   expect(document.activeElement).toBe(button);
 });
+
+
+it("reveals the selected line without scrolling surrounding content", () => {
+  const lines = [{ id: "a", text: "First", timestamp: null }, { id: "b", text: "Second", timestamp: null }];
+  const { container, rerender, getByRole } = render(<LineNavigator lines={lines} activeIdx={0} onSelect={() => {}} />);
+  const navigator = container.querySelector<HTMLElement>(".ls-line-navigator")!;
+  const second = getByRole("button", { name: "2. Second" });
+  const rectangle = (left: number, right: number) => ({ left, right, top: 0, bottom: 20, width: right - left, height: 20, x: left, y: 0, toJSON: () => ({}) });
+  vi.spyOn(navigator, "getBoundingClientRect").mockReturnValue(rectangle(100, 300));
+  vi.spyOn(second, "getBoundingClientRect").mockReturnValue(rectangle(330, 340));
+  rerender(<LineNavigator lines={lines} activeIdx={1} onSelect={() => {}} />);
+  expect(navigator.scrollLeft).toBe(40);
+  expect(document.activeElement).not.toBe(second);
+});

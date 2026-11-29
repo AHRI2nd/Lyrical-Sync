@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
 import type { LrcLine } from "../../types/lrc";
 import { isStampable } from "../../utils/lrcParser";
 
@@ -24,8 +24,19 @@ export const LineNavigator = memo(function LineNavigator({
   onSelect: (id: string) => void;
   onPointerSelect?: () => void;
 }) {
+  const navigatorRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const navigator = navigatorRef.current;
+    const selected = navigator?.querySelector<HTMLElement>('button[aria-pressed="true"]');
+    if (!navigator || !selected) return;
+    const viewport = navigator.getBoundingClientRect();
+    const item = selected.getBoundingClientRect();
+    if (item.left < viewport.left) navigator.scrollLeft += item.left - viewport.left;
+    else if (item.right > viewport.right) navigator.scrollLeft += item.right - viewport.right;
+  }, [activeIdx, lines]);
+
   return (
-    <div className="ls-line-navigator flex-1 flex items-center gap-1.5 overflow-x-auto px-1 py-1">
+    <div ref={navigatorRef} className="ls-line-navigator flex-1 flex items-center gap-1.5 overflow-x-auto px-1 py-1">
       {lines.map((l, i) => {
         const st = lineSyncState(l);
         const active = i === activeIdx;
