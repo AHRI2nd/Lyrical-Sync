@@ -796,6 +796,14 @@ describe("App — recovery lifecycle", () => {
     expect(screen.queryByRole("dialog", { name: useI18nStore.getState().t.recovery.title })).toBeNull();
     expect(loadRecoverySnapshot()?.doc.metadata.title).toBe(doc.metadata.title);
   });
+  it("restores the first lyric as active with the recovered document", () => {
+    snapshot();
+    render(<App />);
+    fireEvent.click(screen.getByText(useI18nStore.getState().t.recovery.restore));
+    const state = useLrcStore.getState();
+    expect(state.doc.lines[0]?.text).toBe('Recovered lyric');
+    expect(state.activeLineId).toBe(state.doc.lines[0]?.id);
+  });
   it("clears a prior-instance recovery snapshot when starting a new document", async () => {
     const doc = defaultDocument();
     doc.lines = [{ id: "recovered", text: "Disposable recovered lyric", timestamp: 1 }];

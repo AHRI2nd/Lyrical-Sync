@@ -214,7 +214,10 @@
     min-height: 3.5rem;
     flex-shrink: 0;
   }
-  .ls-line-row--active { background: color-mix(in srgb, var(--ls-selection) 20%, transparent); box-shadow: inset 2px 0 0 var(--ls-accent); }
+  .ls-line-row--active {
+    background-color: color-mix(in srgb, var(--ls-selection) 20%, transparent);
+    background-image: linear-gradient(to right, var(--ls-accent) 2px, transparent 2px);
+  }
   .ls-line-drag { grid-area: drag; align-self: center; }
   .ls-line-number { grid-area: number; align-self: center; line-height: 2rem; }
   .ls-line-time { grid-area: time; min-width: 0; }
@@ -277,15 +280,8 @@
     .ls-line-list { margin-left: -0.625rem; margin-right: -0.625rem; padding: 0.3125rem 0.875rem 0.25rem; overflow-x: clip; }
     .ls-line-row { min-height: 3.625rem; }
     .ls-line-row { padding-block: 0.125rem 0.625rem; }
-    .ls-line-row--active { isolation: isolate; background: transparent; box-shadow: none; }
-    .ls-line-row--active::before {
-      content: "";
-      position: absolute;
-      z-index: -1;
-      inset: 0 -0.9375rem 0 -0.9375rem;
-      border-left: 2px solid var(--ls-accent);
-      background: color-mix(in srgb, var(--ls-selection) 55%, transparent);
-      pointer-events: none;
+    .ls-line-row--active {
+      background-color: color-mix(in srgb, var(--ls-selection) 55%, transparent);
     }
     .ls-line-actions { transform: translateX(0.5rem); }
     .ls-line-actions .ls-button--icon-compact svg { width: 1.125rem; height: 1.125rem; }

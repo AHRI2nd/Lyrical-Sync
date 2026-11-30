@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn().mockRejectedValue(new Error("unavailable")) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
@@ -26,6 +27,27 @@ beforeEach(() => {
     syncMode: "line", activeLineId: "a", isDirty: false, _history: [], _future: [], _lastEditKey: null });
 });
 afterEach(() => { cleanup(); delete (HTMLElement.prototype as unknown as { scrollIntoView?: unknown }).scrollIntoView; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it("keeps the recovered active row stable through playback state updates in Strict Mode", async () => {
+  const doc = { ...defaultDocument(), lines: [{ id: "recovered", text: "Recovered lyric", timestamp: 1 }] };
+  const { container } = render(<StrictMode><LrcEditor onPreview={() => {}} /></StrictMode>);
+  act(() => useLrcStore.getState().restoreDoc(doc, null, null));
+  const row = container.querySelector<HTMLElement>('[data-active="true"]');
+  expect(row?.classList.contains("ls-line-row--active")).toBe(true);
+  const changes: MutationRecord[] = [];
+  const observer = new MutationObserver(records => changes.push(...records));
+  observer.observe(row!, { attributes: true, attributeFilter: ["class", "data-active"], attributeOldValue: true });
+  act(() => {
+    const state = useLrcStore.getState();
+    state.setIsPlaying(false);
+    state.setCurrentTime(0);
+    state.setDuration(0);
+  });
+  await act(async () => { await Promise.resolve(); });
+  observer.disconnect();
+  expect(container.querySelector('[data-active="true"]')).toBe(row);
+  expect(changes).toHaveLength(0);
+});
 
 it("preserves the tools trigger as the focus target when opening range offset", () => {
   const t = useI18nStore.getState().t;
