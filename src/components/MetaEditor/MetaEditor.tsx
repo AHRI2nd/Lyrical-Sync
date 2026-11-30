@@ -56,13 +56,13 @@ export function MetaEditor() {
 
   return (
     <div className="ls-panel ls-meta flex flex-col gap-3 p-4 border border-transparent">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="ls-meta-heading flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <h2 className="text-base font-semibold text-[var(--ls-text)]">{t.songInfo}</h2>
         <div className="ls-meta-actions flex items-center gap-1 shrink-0">
           <button
             onClick={() => setShowLrcLib(true)}
             title={t.lrclib.button}
-            className="ls-button flex items-center gap-1.5 text-xs bg-[var(--ls-control)] text-[var(--ls-accent)] transition-colors"
+            className="ls-button ls-meta-action-label flex items-center text-xs bg-[var(--ls-control)] text-[var(--ls-accent)] transition-colors"
           >
             LRCLIB
           </button>
@@ -70,7 +70,7 @@ export function MetaEditor() {
             onClick={() => setShowPublish(true)}
             title={t.lrclibPublish.button}
             aria-label={t.lrclibPublish.button}
-            className="ls-button ls-button--secondary hover:text-[var(--ls-accent)] transition-colors"
+            className="ls-button ls-button--secondary ls-meta-action-icon hover:text-[var(--ls-accent)] transition-colors"
           >
             <UploadIcon />
           </button>
@@ -83,7 +83,7 @@ export function MetaEditor() {
             })}
             title={t.viewAll}
             aria-label={t.viewAll}
-            className="ls-button ls-button--secondary hover:text-white transition-colors"
+            className="ls-button ls-button--secondary ls-meta-action-icon hover:text-white transition-colors"
           >
             <CodeIcon />
           </button>
