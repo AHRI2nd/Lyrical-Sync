@@ -658,7 +658,7 @@ export function CharSyncView({ onOpenShortcuts }: { onOpenShortcuts?: () => void
         style={{ whiteSpace: "pre-wrap", fontSize: `${1.875 * lyricsFontScale}rem` }}>
         {syllables.map((s, i) => !isStampable(s) ? <span key={i}>{s.text}</span> : <span key={i} data-glyph={i}
           onMouseDown={e => beginDrag(i, e)} onContextMenu={e => { e.preventDefault(); clearGlyph(i); }}
-          className={`ls-glyph cursor-pointer px-0.5 transition-colors ${i === activeSyllableIndex ? "ls-glyph--selected" : i === playingIdx ? "ls-glyph--playing" : s.time !== null ? "ls-glyph--timed text-[var(--ls-text)]" : "text-[var(--ls-text-secondary)] hover:text-[var(--ls-text-secondary)]"}`}>
+          className={`ls-glyph cursor-pointer px-0.5 transition-colors ${s.time !== null ? "ls-glyph--timed" : ""} ${i === activeSyllableIndex ? "ls-glyph--selected" : i === playingIdx ? "ls-glyph--playing" : s.time !== null ? "text-[var(--ls-text)]" : "text-[var(--ls-text-secondary)] hover:text-[var(--ls-text-secondary)]"}`}>
           {s.text}
         </span>)}
         <button type="button" data-glyph-end="1" onClick={e => { gotoLine(lineIdx + 1); e.currentTarget.blur(); }}

@@ -73,6 +73,24 @@ afterEach(() => {
 });
 
 describe("CharSyncView seek lane", () => {
+  it("keeps completed markers on playing and selected glyphs", () => {
+    useLrcStore.setState({
+      doc: { ...defaultDocument(), lines: [{ id: "line-1", timestamp: 10, text: "abc", syllables: [
+        { text: "a", time: 10 }, { text: "b", time: 11 }, { text: "c", time: null },
+      ] }] },
+      currentTime: 11.5,
+    });
+    const view = setup();
+    const playing = view.container.querySelector('[data-glyph="1"]')!;
+    const untimed = view.container.querySelector('[data-glyph="2"]')!;
+    expect(playing.classList.contains("ls-glyph--playing")).toBe(true);
+    expect(playing.classList.contains("ls-glyph--timed")).toBe(true);
+    expect(untimed.classList.contains("ls-glyph--timed")).toBe(false);
+    act(() => useLrcStore.getState().setActiveSyllable(1));
+    expect(playing.classList.contains("ls-glyph--selected")).toBe(true);
+    expect(playing.classList.contains("ls-glyph--timed")).toBe(true);
+  });
+
   it("shows the restored lyric after undo removes the split row selection", () => {
     useLrcStore.setState({
       doc: { ...defaultDocument(), lines: [{ id: "line-1", timestamp: 10, text: "helloworld" }] },
