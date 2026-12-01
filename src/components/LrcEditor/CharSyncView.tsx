@@ -200,9 +200,10 @@ export function CharSyncView({ onOpenShortcuts }: { onOpenShortcuts?: () => void
   const playingIdx = useMemo(() => {
     if (currentTime < winStart || currentTime > winEnd) return -1;
     let idx = -1;
+    let latest = -Infinity;
     for (let i = 0; i < syllables.length; i++) {
       const tt = syllables[i].time;
-      if (tt !== null && isStampable(syllables[i]) && tt <= currentTime) idx = i;
+      if (tt !== null && isStampable(syllables[i]) && tt <= currentTime && tt >= latest) { idx = i; latest = tt; }
     }
     return idx;
   }, [syllables, currentTime, winStart, winEnd]);
@@ -596,7 +597,8 @@ export function CharSyncView({ onOpenShortcuts }: { onOpenShortcuts?: () => void
   };
 
   const replayLine = () => {
-    seekWithAnchor(winStart);
+    if (line?.timestamp == null || !Number.isFinite(line.timestamp) || line.timestamp < 0 || (duration > 0 && line.timestamp >= duration) || (controlSource === "local" && !audioPath)) return;
+    seekWithAnchor(line.timestamp);
     if (!isPlaying) controls.togglePlay();
   };
 
@@ -701,7 +703,7 @@ export function CharSyncView({ onOpenShortcuts }: { onOpenShortcuts?: () => void
     </div>
     <div className="ls-char-actions flex items-center justify-between gap-2 flex-wrap shrink-0 border-t border-[var(--ls-border-subtle)] pt-3">
       <div className="flex items-center gap-2 flex-wrap">
-        <button type="button" onClick={e => { replayLine(); e.currentTarget.blur(); }} className="ls-button ls-button--compact ls-button--secondary text-xs">↺ {t.charSync.replayLine}</button>
+        <button type="button" disabled={line.timestamp == null || !Number.isFinite(line.timestamp) || line.timestamp < 0 || (duration > 0 && line.timestamp >= duration) || (controlSource === "local" && !audioPath)} title={t.charSync.replayLineRequirement} onClick={e => { replayLine(); if (e.detail > 0) e.currentTarget.blur(); }} className="ls-button ls-button--compact ls-button--secondary text-xs">↺ {t.charSync.replayLine}</button>
         <button type="button" aria-label={t.charSync.repeatLine} aria-pressed={loopLineId === line.id} disabled={!canRepeat}
           title={canRepeat ? t.charSync.repeatLine : t.charSync.repeatUnavailable}
           onClick={e => {

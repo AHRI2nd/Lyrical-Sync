@@ -73,6 +73,24 @@ afterEach(() => {
 });
 
 describe("CharSyncView seek lane", () => {
+  it("highlights the latest timestamp in an out-of-order imported line", () => {
+    useLrcStore.setState({ doc: { ...defaultDocument(), lines: [
+      { id: "line-1", timestamp: 0, text: "ab", syllables: [{ text: "a", time: 10 }, { text: "b", time: 5 }] },
+      { id: "line-2", timestamp: 20, text: "next" },
+    ] }, currentTime: 11 });
+    const { container } = setup();
+    act(() => useLrcStore.getState().setActiveSyllable(1));
+    expect(container.querySelector('[data-glyph="0"]')?.classList.contains("ls-glyph--playing")).toBe(true);
+  });
+
+  it("disables line replay when the selected line has no start time", () => {
+    useLrcStore.setState({ doc: { ...defaultDocument(), lines: [{ id: "line-1", timestamp: null, text: "hello" }] } });
+    const { getByRole } = setup();
+    const button = getByRole("button", { name: /이 줄 재생|Play line/ }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(seekSpy).not.toHaveBeenCalled();
+  });
   it("retokenizes fully cleared glyphs when the sync unit changes", () => {
     useLrcStore.setState({ doc: { ...defaultDocument(), lines: [{ id: "line-1", timestamp: 10, text: "hello world", syllables: [
       { text: "h", time: null }, { text: "e", time: null }, { text: "l", time: null },

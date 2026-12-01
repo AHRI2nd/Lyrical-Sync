@@ -134,6 +134,7 @@ export interface Translations {
     seekGesture: string;
     seekAction: string;
     replayLine: string;
+    replayLineRequirement: string;
     clearLine: string;
     current: string;
     empty: string;
@@ -817,6 +818,7 @@ const ko: Translations = {
     seekGesture: "파형 클릭·드래그",
     seekAction: "재생 위치 이동",
     replayLine: "이 줄 재생",
+    replayLineRequirement: "재생하려면 이 줄의 시작 시각과 재생 가능한 오디오가 필요합니다.",
     clearLine: "이 줄 초기화",
     current: "현재",
     empty: "가사 줄이 없습니다. 먼저 줄 동기화 모드에서 가사를 입력하세요.",
@@ -1519,6 +1521,7 @@ const en: Translations = {
     seekGesture: "Click/drag waveform",
     seekAction: "Seek playback",
     replayLine: "Play line",
+    replayLineRequirement: "A line start time and playable audio are required.",
     clearLine: "Reset line",
     current: "Current",
     empty: "No lyric lines. Enter lyrics in Line Sync mode first.",
@@ -2222,6 +2225,7 @@ const ja: Translations = {
     seekGesture: "波形をクリック・ドラッグ",
     seekAction: "再生位置を移動",
     replayLine: "この行を再生",
+    replayLineRequirement: "再生には行の開始時刻と再生可能な音声が必要です。",
     clearLine: "この行をリセット",
     current: "現在",
     empty: "歌詞行がありません。先に行同期モードで歌詞を入力してください。",
