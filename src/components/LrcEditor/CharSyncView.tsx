@@ -643,10 +643,10 @@ export function CharSyncView({ onOpenShortcuts }: { onOpenShortcuts?: () => void
 
   return <div className="ls-char-sync flex flex-col flex-1 min-h-0 overflow-y-auto gap-4 pr-1">
     <div className="ls-char-navigator flex flex-wrap items-center gap-2 px-2 py-1.5 border-b border-[var(--ls-border-subtle)] shrink-0">
-      <button type="button" onClick={e => { gotoLine(lineIdx - 1); e.currentTarget.blur(); }} aria-label={t.charSync.prevLine} disabled={lineIdx <= 0}
+      <button type="button" onClick={e => { gotoLine(lineIdx - 1); if (e.detail > 0) e.currentTarget.blur(); }} aria-label={t.charSync.prevLine} disabled={lineIdx <= 0}
         className="ls-button ls-button--compact ls-button--secondary hover:text-white disabled:opacity-30">‹</button>
       <LineDots lines={lines} activeIdx={lineIdx} onSelect={setActiveLineId} onPointerSelect={focusGlyphEditor} />
-      <button type="button" onClick={e => { gotoLine(lineIdx + 1); e.currentTarget.blur(); }} aria-label={t.charSync.nextLine} disabled={lineIdx >= lines.length - 1}
+      <button type="button" onClick={e => { gotoLine(lineIdx + 1); if (e.detail > 0) e.currentTarget.blur(); }} aria-label={t.charSync.nextLine} disabled={lineIdx >= lines.length - 1}
         className="ls-button ls-button--compact ls-button--secondary hover:text-white disabled:opacity-30">›</button>
       <span className="text-xs text-[var(--ls-text-secondary)] font-mono shrink-0">{lineIdx + 1}/{lines.length}</span>
       {onOpenShortcuts && <button type="button" onClick={onOpenShortcuts} className="ls-button ls-button--compact ls-button--secondary text-xs">{t.charSync.shortcuts}</button>}
@@ -663,7 +663,7 @@ export function CharSyncView({ onOpenShortcuts }: { onOpenShortcuts?: () => void
           className={`ls-glyph cursor-pointer px-0.5 transition-colors ${s.time !== null ? "ls-glyph--timed" : ""} ${i === activeSyllableIndex ? "ls-glyph--selected" : i === playingIdx ? "ls-glyph--playing" : s.time !== null ? "text-[var(--ls-text)]" : "text-[var(--ls-text-secondary)] hover:text-[var(--ls-text-secondary)]"}`}>
           {s.text}
         </span>)}
-        <button type="button" data-glyph-end="1" onClick={e => { gotoLine(lineIdx + 1); e.currentTarget.blur(); }}
+        <button type="button" data-glyph-end="1" onClick={e => { gotoLine(lineIdx + 1); if (e.detail > 0) e.currentTarget.blur(); }}
           title={t.charSync.endCell} className="align-middle ml-2 px-1.5 rounded border border-dashed border-[var(--ls-border-subtle)] text-[var(--ls-text-secondary)] text-sm hover:text-[var(--ls-accent)]">↵</button>
       </div>
     </div>
@@ -673,27 +673,28 @@ export function CharSyncView({ onOpenShortcuts }: { onOpenShortcuts?: () => void
         <span className="min-w-10 rounded border border-[var(--ls-border-subtle)] px-2 py-1 text-center text-[var(--ls-accent)] font-medium break-all">{readoutText}</span>
         <span className="text-[var(--ls-text-secondary)]">{t.charSync.selectedTime}</span>
         <span className="rounded border border-[var(--ls-border-subtle)] px-2 py-1 font-mono tabular-nums text-[var(--ls-text)]">{readoutTime}</span>
+        <button type="button" className="ls-button ls-button--compact text-xs" disabled={!readoutSyl || readoutSyl.time === null} onClick={() => clearGlyph(activeSyllableIndex)}>{t.charSync.clearSelectedGlyph}</button>
       </div>
       <div className="ls-char-timeline-controls flex items-center justify-between gap-2 flex-wrap mb-3 text-xs">
         <span className="text-[var(--ls-text-secondary)] font-mono tabular-nums">{t.charSync.displaySpan.replace("{seconds}", String(Number((visibleViewEnd - visibleViewStart).toFixed(2))))}</span>
         <div className="flex items-center flex-wrap gap-1.5">
-          <button type="button" aria-label={t.charSync.prevWindow} onClick={e => { pan(-1); e.currentTarget.blur(); }} disabled={visibleViewStart <= 0}
+          <button type="button" aria-label={t.charSync.prevWindow} onClick={e => { pan(-1); if (e.detail > 0) e.currentTarget.blur(); }} disabled={visibleViewStart <= 0}
             className="ls-button ls-button--compact ls-button--secondary disabled:opacity-30">‹</button>
-          <button type="button" aria-label={t.zoomOut} onClick={e => { setZoomStep(-1); e.currentTarget.blur(); }} disabled={zoom <= 1}
+          <button type="button" aria-label={t.zoomOut} onClick={e => { setZoomStep(-1); if (e.detail > 0) e.currentTarget.blur(); }} disabled={zoom <= 1}
             className="ls-button ls-button--compact ls-button--secondary disabled:opacity-30">−</button>
           <span className="text-[var(--ls-text-secondary)] font-mono">{zoom}×</span>
-          <button type="button" aria-label={t.zoomIn} onClick={e => { setZoomStep(1); e.currentTarget.blur(); }} disabled={zoom >= 8}
+          <button type="button" aria-label={t.zoomIn} onClick={e => { setZoomStep(1); if (e.detail > 0) e.currentTarget.blur(); }} disabled={zoom >= 8}
             className="ls-button ls-button--compact ls-button--secondary disabled:opacity-30">+</button>
-          <button type="button" aria-label={t.charSync.nextWindow} onClick={e => { pan(1); e.currentTarget.blur(); }} disabled={duration > 0 && visibleViewEnd >= duration}
+          <button type="button" aria-label={t.charSync.nextWindow} onClick={e => { pan(1); if (e.detail > 0) e.currentTarget.blur(); }} disabled={duration > 0 && visibleViewEnd >= duration}
             className="ls-button ls-button--compact ls-button--secondary disabled:opacity-30">›</button>
-          <button type="button" aria-pressed={followPlayback} onClick={e => { discardLanePreview(); setFollowPlayback(v => !v); setViewAnchor((visibleViewStart + visibleViewEnd) / 2); e.currentTarget.blur(); }}
+          <button type="button" aria-pressed={followPlayback} onClick={e => { discardLanePreview(); setFollowPlayback(v => !v); setViewAnchor((visibleViewStart + visibleViewEnd) / 2); if (e.detail > 0) e.currentTarget.blur(); }}
             className={`ls-button ls-button--compact ${`  rounded border border-[var(--ls-border-subtle)] ${followPlayback ? "bg-[var(--ls-selection)]/15 text-[var(--ls-accent)]" : "text-[var(--ls-text-secondary)]"}`}`}>{t.charSync.followPlayback}</button>
           <WaveformViewMenu />
         </div>
       </div>
       <CharWaveformPanel laneRef={laneRef} onPointerDown={beginLaneDrag} audioPath={audioPath}
         start={visibleViewStart} end={visibleViewEnd} lineStart={winStart} lineEnd={repeatRange?.end ?? winEnd} playhead={lanePreview?.time ?? currentTime}
-        syllables={syllables} activeIndex={activeSyllableIndex} onSelect={index => { setActiveSyllable(index); textRef.current?.focus({ preventScroll: true }); }}
+        syllables={syllables} activeIndex={activeSyllableIndex} onSelect={setActiveSyllable} onPointerSelect={focusGlyphEditor}
         available={controlSource === "local"} height={waveformHeight} style={waveformStyle} showMarkers={showGlyphTimeMarkers} repeating={loopLineId === line.id && canRepeat} />
       <div className="flex gap-x-3 gap-y-1 flex-wrap justify-between text-xs text-[var(--ls-text-secondary)] mt-2">
         <div className="flex gap-3"><span className="inline-flex gap-1 items-center"><span className="w-0.5 h-2.5 bg-[var(--ls-accent)]" aria-hidden />{t.charSync.selectedGlyph}</span>
@@ -709,7 +710,7 @@ export function CharSyncView({ onOpenShortcuts }: { onOpenShortcuts?: () => void
           onClick={e => {
             if (loopLineId === line.id) setLoopLine(null);
             else if (canRepeat && repeatRange) { setLoopLine(line.id); seekWithAnchor(repeatRange.start); }
-            e.currentTarget.blur();
+            if (e.detail > 0) e.currentTarget.blur();
           }} className={`ls-button ls-button--compact ${`  text-xs rounded-md border border-[var(--ls-border-subtle)] disabled:opacity-30 ${loopLineId === line.id ? "bg-[var(--ls-selection)]/15 text-[var(--ls-accent)]" : "text-[var(--ls-text-secondary)] hover:bg-[var(--ls-control)]"}`}`}>
           {t.charSync.repeatLine} · {loopLineId === line.id ? t.charSync.repeatOn : t.charSync.repeatOff}
         </button>

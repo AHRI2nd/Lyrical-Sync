@@ -86,6 +86,21 @@ it('makes co-timed glyphs selectable as a group and keeps the selected label vis
   expect(select).toHaveBeenLastCalledWith(0);
 });
 
+it('keeps keyboard focus on a grouped marker for repeated selection', () => {
+  const select = vi.fn();
+  const pointer = vi.fn();
+  render(<CharWaveformPanel laneRef={createRef()} onPointerDown={vi.fn()} audioPath="song.wav"
+    start={0} end={2} lineStart={0} lineEnd={1} playhead={.5}
+    syllables={[{ text: 'a', time: .5 }, { text: 'b', time: .5 }]} activeIndex={0}
+    onSelect={select} onPointerSelect={pointer} available />);
+  const group = screen.getByRole('button', { name: /a.*b/ });
+  group.focus();
+  fireEvent.click(group, { detail: 0 });
+  expect(document.activeElement).toBe(group);
+  expect(select).toHaveBeenCalledWith(1);
+  expect(pointer).not.toHaveBeenCalled();
+});
+
 it('translates stable audio geometry during fractional playback and refreshes it on zoom', () => {
   const frames = 48000 * 12;
   publishWaveformSummary('song.wav', summary(frames, 48000, [[240006, 1], [240206, .4]]));

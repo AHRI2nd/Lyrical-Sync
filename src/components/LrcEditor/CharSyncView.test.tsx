@@ -73,6 +73,25 @@ afterEach(() => {
 });
 
 describe("CharSyncView seek lane", () => {
+  it("clears only the selected glyph timing through an accessible control", () => {
+    useLrcStore.setState({ doc: { ...defaultDocument(), lines: [{ id: "line-1", timestamp: 10, text: "ab", syllables: [
+      { text: "a", time: 10 }, { text: "b", time: 11 },
+    ] }] } });
+    const { getByRole } = setup();
+    act(() => useLrcStore.getState().setActiveSyllable(1));
+    fireEvent.click(getByRole("button", { name: /선택 타이밍 지우기|Clear selected timing/ }));
+    expect(useLrcStore.getState().doc.lines[0].syllables?.map(s => s.time)).toEqual([10, null]);
+    act(() => useLrcStore.getState().undo());
+    expect(useLrcStore.getState().doc.lines[0].syllables?.map(s => s.time)).toEqual([10, 11]);
+  });
+
+  it("retains keyboard focus on a waveform zoom control", () => {
+    const { getByRole } = setup();
+    const button = getByRole("button", { name: useI18nStore.getState().t.zoomIn });
+    button.focus();
+    fireEvent.click(button, { detail: 0 });
+    expect(document.activeElement).toBe(button);
+  });
   it("highlights the latest timestamp in an out-of-order imported line", () => {
     useLrcStore.setState({ doc: { ...defaultDocument(), lines: [
       { id: "line-1", timestamp: 0, text: "ab", syllables: [{ text: "a", time: 10 }, { text: "b", time: 5 }] },
@@ -542,7 +561,7 @@ it('applies waveform view settings without seeking or editing lyrics', () => {
   const markers = container.querySelector('[data-testid="glyph-marker-lane"]')!;
   expect(markers.querySelector('button')).not.toBeNull();
   fireEvent.click(getByRole('checkbox', { name: /글자 마커 표시|Show glyph markers/ }));
-  expect(markers.querySelector('button')).toBeNull();
+  expect(container.querySelector('[data-testid="glyph-marker-lane"]')).toBeNull();
   expect(useLrcStore.getState().doc).toBe(before);
   expect(seekSpy).not.toHaveBeenCalled();
 });

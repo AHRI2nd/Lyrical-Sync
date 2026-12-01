@@ -13,13 +13,14 @@ interface Props {
   audioPath: string | null;
   start: number; end: number; lineStart: number; lineEnd: number; playhead: number;
   syllables: LrcSyllable[]; activeIndex: number; onSelect: (index: number) => void;
+  onPointerSelect?: () => void;
   available: boolean;
   height?: number; style?: "continuous" | "bars"; showMarkers?: boolean; repeating?: boolean;
 }
 
 export const CharWaveformPanel = memo(function CharWaveformPanel({ laneRef, onPointerDown, audioPath,
   start, end, lineStart, lineEnd, playhead, syllables, activeIndex, onSelect,
-  available, height: suppliedHeight, style: suppliedStyle, showMarkers = true, repeating = false,
+  available, height: suppliedHeight, style: suppliedStyle, showMarkers = true, repeating = false, onPointerSelect,
 }: Props) {
   const { t } = useI18nStore();
   const savedHeight = useSettingsStore(s => s.glyphWaveformHeight);
@@ -69,21 +70,21 @@ export const CharWaveformPanel = memo(function CharWaveformPanel({ laneRef, onPo
         style={{ left: `${pct(playhead)}%`, transform: `translateX(-${pct(playhead)}%)` }}
         className="absolute inset-y-0 w-0.5 bg-[var(--ls-playhead)] pointer-events-none z-10" />}
     </div>
-    <div data-testid="glyph-marker-lane" aria-label={t.charSync.glyphMarkerLane} style={{ height: cell * 2 }}
+    {showMarkers && <div data-testid="glyph-marker-lane" aria-label={t.charSync.glyphMarkerLane} style={{ height: cell * 2 }}
       className="relative border-t border-[var(--ls-border-subtle)] bg-[var(--ls-surface)]/70">
-      {showMarkers && groups.map(group => {
+      {groups.map(group => {
         const selected = group.indices.indexOf(activeIndex);
         const current = group.indices[selected >= 0 ? selected : 0];
         const label = group.indices.map(i => `${syllables[i].text.trim()} ${formatTimestamp(syllables[i].time!)}`).join(" / ");
         return <button key={group.indices[0]} type="button" aria-label={label} aria-pressed={selected >= 0} title={group.indices.length > 1 ? `${label} · ${t.charSync.markerGroupHint}` : label}
-          onPointerDown={e => e.stopPropagation()} onClick={e => { onSelect(group.indices[(selected + 1) % group.indices.length]); e.currentTarget.blur(); }}
+          onPointerDown={e => e.stopPropagation()} onClick={e => { onSelect(group.indices[(selected + 1) % group.indices.length]); if (e.detail > 0) onPointerSelect?.(); }}
           style={{ left: `${group.x / width * 100}%`, top: group.row * cell, width: cell, height: cell, transform: "translateX(-50%)" }}
           className={`absolute flex items-center justify-center rounded text-xs focus-visible:outline focus-visible:outline-[var(--ls-accent)] ${selected >= 0 ? "bg-[var(--ls-selection)]/15 text-[var(--ls-accent)]" : "text-[var(--ls-text-secondary)] hover:bg-[var(--ls-control)] hover:text-[var(--ls-text)]"}`}>
           <span data-testid={selected >= 0 ? "selected-waveform-glyph" : undefined} className="max-w-full truncate px-1">{syllables[current].text.trim()}</span>
           {group.indices.length > 1 && <span className="absolute top-0 right-0 rounded bg-[var(--ls-control)] px-0.5 text-[10px] text-[var(--ls-accent)]">{group.indices.length}</span>}
         </button>;
       })}
-    </div>
+    </div>}
   </div></div>;
 });
 

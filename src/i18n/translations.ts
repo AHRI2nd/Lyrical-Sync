@@ -115,6 +115,7 @@ export interface Translations {
     hint: string;
     stampHint: string;
     clearTimingButton: string;
+    clearSelectedGlyph: string;
     clearTimingTitle: string;
     clearTimingMessage: string;
     clearTimingConfirm: string;
@@ -799,6 +800,7 @@ const ko: Translations = {
     hint: "글자 드래그=재생 시간으로 칠하기 · Space=찍기 · 우클릭=지우기 · Shift+←/→=미세조정 · 파형=탐색",
     stampHint: "타이핑",
     clearTimingButton: "타이밍 지우기…",
+    clearSelectedGlyph: "선택 타이밍 지우기",
     clearTimingTitle: "현재 줄의 타이밍을 지울까요?",
     clearTimingMessage: "{count}개의 글자·단어 타이밍을 지웁니다. 가사와 줄 시작 시각은 유지됩니다.",
     clearTimingConfirm: "타이밍 지우기",
@@ -1098,7 +1100,7 @@ const ko: Translations = {
   settingsElrcNoticeDesc: "글자/단어 동기화가 있어 Enhanced LRC로 저장될 때 알림 팝업을 표시합니다. 끄면 묻지 않고 저장합니다.",
   settingsLyricsFontSize: "가사 글꼴 크기",
   settingsGlyphMarkers: "글자 시간 마커 표시",
-  settingsGlyphMarkersDesc: "글자 동기화 모드에서 각 글자 아래에 찍힌 시간을 점선으로 표시합니다.",
+  settingsGlyphMarkersDesc: "글자 동기화 파형에 시간 마커를 표시합니다. 가사 아래 완료 점은 항상 표시됩니다.",
   settingsSpellCheck: "맞춤법 검사",
   settingsSpellCheckDesc: "가사 입력창에 브라우저 기본 맞춤법 검사를 사용합니다. 전용 교정기가 아니라 일반 사전 기반 검사이며, 음역/비표준 가사에서는 오탐이 많을 수 있습니다.",
   elrcNotice: {
@@ -1502,6 +1504,7 @@ const en: Translations = {
     hint: "Drag glyphs=paint at playback time · Space=stamp · right-click=clear · Shift+←/→=nudge · waveform=seek",
     stampHint: "Typing",
     clearTimingButton: "Clear timings…",
+    clearSelectedGlyph: "Clear selected timing",
     clearTimingTitle: "Clear this line’s timings?",
     clearTimingMessage: "Clear {count} glyph/word timings. Lyrics and the line start time are preserved.",
     clearTimingConfirm: "Clear timings",
@@ -1802,7 +1805,7 @@ const en: Translations = {
   settingsElrcNoticeDesc: "Show a notice when word/character sync causes the file to be saved as Enhanced LRC. Turn off to save without asking.",
   settingsLyricsFontSize: "Lyrics font size",
   settingsGlyphMarkers: "Show glyph time markers",
-  settingsGlyphMarkersDesc: "Show the stamped time under each glyph with dotted lines in character sync mode.",
+  settingsGlyphMarkersDesc: "Show timing markers on the character sync waveform. Completion dots below lyrics remain visible.",
   settingsSpellCheck: "Spell check",
   settingsSpellCheckDesc: "Use the browser's built-in spell checker on the lyric text field. This is a generic dictionary checker, not a lyrics-aware proofreader, and may flag many false positives on phonetic or non-standard lyrics.",
   elrcNotice: {
@@ -2206,6 +2209,7 @@ const ja: Translations = {
     hint: "文字ドラッグ=再生時間で塗り打刻 · Space=打刻 · 右クリック=消去 · Shift+←/→=微調整 · 波形=シーク",
     stampHint: "タイピング",
     clearTimingButton: "タイミングを消去…",
+    clearSelectedGlyph: "選択したタイミングを消去",
     clearTimingTitle: "現在の行のタイミングを消去しますか？",
     clearTimingMessage: "{count}個の文字・単語タイミングを消去します。歌詞と行の開始時刻は保持されます。",
     clearTimingConfirm: "タイミングを消去",
@@ -2505,7 +2509,7 @@ const ja: Translations = {
   settingsElrcNoticeDesc: "文字/単語同期があり Enhanced LRC として保存される際に通知ポップアップを表示します。オフにすると確認せず保存します。",
   settingsLyricsFontSize: "歌詞のフォントサイズ",
   settingsGlyphMarkers: "文字タイムマーカーを表示",
-  settingsGlyphMarkersDesc: "文字同期モードで各文字の下に記録した時刻を点線で表示します。",
+  settingsGlyphMarkersDesc: "文字同期の波形にタイミングマーカーを表示します。歌詞の下の完了点は常に表示されます。",
   settingsSpellCheck: "スペルチェック",
   settingsSpellCheckDesc: "歌詞入力欄でブラウザ標準のスペルチェックを使用します。専用の校正機能ではなく一般的な辞書ベースのチェックのため、音訳や非標準的な歌詞では誤検出が多くなることがあります。",
   elrcNotice: {
