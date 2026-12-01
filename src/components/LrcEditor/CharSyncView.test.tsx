@@ -73,6 +73,19 @@ afterEach(() => {
 });
 
 describe("CharSyncView seek lane", () => {
+  it("retokenizes fully cleared glyphs when the sync unit changes", () => {
+    useLrcStore.setState({ doc: { ...defaultDocument(), lines: [{ id: "line-1", timestamp: 10, text: "hello world", syllables: [
+      { text: "h", time: null }, { text: "e", time: null }, { text: "l", time: null },
+      { text: "l", time: null }, { text: "o", time: null }, { text: " ", time: null },
+      { text: "w", time: null }, { text: "o", time: null }, { text: "r", time: null },
+      { text: "l", time: null }, { text: "d", time: null },
+    ] }] } });
+    const { container } = setup();
+    act(() => useLrcStore.getState().setSyncUnit("word"));
+    expect(Array.from(container.querySelectorAll("[data-glyph]")).map(el => el.textContent)).toEqual(["hello", "world"]);
+    fireEvent.keyDown(window, { code: "Space" });
+    expect(useLrcStore.getState().doc.lines[0].syllables?.map(s => s.text)).toEqual(["hello", " ", "world"]);
+  });
   it("keeps completed markers on playing and selected glyphs", () => {
     useLrcStore.setState({
       doc: { ...defaultDocument(), lines: [{ id: "line-1", timestamp: 10, text: "abc", syllables: [

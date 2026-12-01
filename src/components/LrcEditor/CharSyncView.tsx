@@ -119,7 +119,7 @@ export function CharSyncView({ onOpenShortcuts }: { onOpenShortcuts?: () => void
   // 표시용 토큰: 저장된 글자 동기화가 있으면 그대로, 없으면 현재 단위로 즉석 토큰화
   const syllables = useMemo<LrcSyllable[]>(() => {
     if (!line) return [];
-    return line.syllables ?? tokenizeText(line.text, syncUnit);
+    return line.syllables?.some(s => s.time !== null) ? line.syllables : tokenizeText(line.text, syncUnit);
   }, [line, syncUnit]);
 
   const stampableIdx = useMemo(
@@ -459,7 +459,7 @@ export function CharSyncView({ onOpenShortcuts }: { onOpenShortcuts?: () => void
     const currentState = useLrcStore.getState();
     const line = currentState.doc.lines.find((candidate) => candidate.id === visibleLine.id);
     if (!line || line.text !== visibleLine.text) return;
-    const syllables = line.syllables ?? visibleSyllables;
+    const syllables = line.syllables?.some(s => s.time !== null) ? line.syllables : visibleSyllables;
     if (!syllables[index] || !isStampable(syllables[index])) return;
     const time = clampToNeighbors(syllables, index, currentState.currentTime);
     commitSyllables(line.id, syllables.map((s, i) => (i === index ? { ...s, time } : s)), recordHistory);
