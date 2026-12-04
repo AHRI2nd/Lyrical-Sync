@@ -243,12 +243,50 @@ def filter_character_separators(text):
     return "".join(ch for ch in text if not ch.isspace() and not unicodedata.category(ch).startswith("P"))
 
 
+def detect_line_mode(text):
+    """Select the existing split mode by script, not by inferred language."""
+    hangul = sum("HANGUL" in unicodedata.name(ch, "") for ch in text)
+    japanese = sum(any(part in unicodedata.name(ch, "") for part in
+                       ("HIRAGANA", "KATAKANA", "CJK UNIFIED IDEOGRAPH")) for ch in text)
+    if hangul and hangul >= japanese:
+        return "kor"
+    return "jpn" if japanese else "eng"
+
+
+def prepare_transliteration(text, transliterate):
+    """Convert non-ASCII letters only; preserve CJK scripts, digits and symbols."""
+    clusters = []
+    for ch in text:
+        if clusters and unicodedata.combining(ch):
+            clusters[-1] += ch
+        else:
+            clusters.append(ch)
+    result = []
+    for cluster in clusters:
+        normalized = unicodedata.normalize("NFKC", cluster)
+        if all(ord(ch) < 128 for ch in cluster):
+            result.append(cluster)
+            continue
+        if any("HANGUL" in unicodedata.name(ch, "") or
+               any(part in unicodedata.name(ch, "") for part in
+                   ("HIRAGANA", "KATAKANA", "CJK UNIFIED IDEOGRAPH")) for ch in normalized):
+            result.append(cluster)
+            continue
+        if normalized and unicodedata.category(normalized[0]).startswith("L"):
+            converted = transliterate(normalized)
+            if converted and all(ch.isascii() and (ch.isalpha() or ch in " '") for ch in converted):
+                result.append(converted)
+                continue
+        result.append(cluster)
+    return "".join(result)
+
+
 def romanization_symbol_issues(lines, alignment_texts):
-    """Reject symbols that the romanizer would silently erase from mixed text."""
+    """Reject symbols and digits the romanizer could silently erase."""
     issues = []
     truncated = False
     for line, text in zip(lines, alignment_texts):
-        symbols = list(dict.fromkeys(ch for ch in text if unicodedata.category(ch) == "So"))
+        symbols = list(dict.fromkeys(ch for ch in text if unicodedata.category(ch).startswith("S") or ch.isnumeric()))
         if not symbols:
             continue
         if len(issues) == 20:
@@ -429,7 +467,7 @@ def main():
         progress("error", error_msg, code="audio_too_short")
         sys.exit(1)
 
-    def sanitize_line_text(text):
+    def sanitize_line_text(text, use_char_split):
         """Remove or replace characters that cause CTC alignment issues.
         Returns (sanitized_text, warnings, rejected_chars)."""
         import re
@@ -492,69 +530,58 @@ def main():
 
     progress("aligning", "Preprocessing text…", 0.50)
 
-    # Languages whose scripts are not in the model vocab → romanize via uroman.
+    # The pinned aligner uses Unidecode when romanization is requested.
     NON_LATIN = {"jpn", "kor", "chi", "zho", "cmn", "ara", "hin", "ben", "rus",
                  "tha", "heb", "ell", "bul", "ukr", "kat", "kan", "tel", "tam",
                  "mal", "sin", "mya", "khm", "lao", "mon", "tib"}
-    romanize = args.language in NON_LATIN
-
-    # For CJK languages preprocess_text internally overrides split_size to "char".
-    # Join without separator and count characters so the mapping is exact.
-    # For other languages join with " " and count space-split words.
-    CHAR_SPLIT_LANGS = {"jpn", "chi", "zho", "cmn"}
-    use_char_split = args.language in CHAR_SPLIT_LANGS
-
-    # ── Map and validate tokens to prevent silent drop of unsupported characters ──
-    def map_and_validate_tokens(text, tokens_per_line, tokenizer, language):
-        """Map input text to tokenizer vocabulary, track dropped characters.
-        Returns (processed_text, warnings, char_to_token_map)."""
-        import re
-        warnings = []
-        # Try to encode with the tokenizer to see what gets dropped
-        try:
-            # Use the tokenizer's encode method to see what gets tokenized
-            tokens = tokenizer.encode(text)
-            # Check for characters that might be normalized away
-            decoded = tokenizer.decode(tokens)
-            # Compare original vs decoded length
-            if len(decoded) < len(text) * 0.8:  # significant loss
-                warnings.append("일부 문자가 토크나이저에 의해 정규화/제거되었습니다")
-        except Exception:
-            pass
-        return text, warnings, None
-
     # Sanitize unalignable rows before concatenating text. Keeping their original
     # token counts would shift later alignment spans onto the wrong lyric lines.
     alignment_texts = []
+    alignment_modes = []
     tokens_per_line = []
     for i, line in enumerate(lines):
-        alignment_text, warnings, _ = sanitize_line_text(line["text"])
+        mode = detect_line_mode(line["text"])
+        alignment_modes.append(mode)
+        alignment_text, warnings, _ = sanitize_line_text(line["text"], mode == "jpn")
+        def transliterate(cluster):
+            from unidecode import unidecode
+            return unidecode(cluster)
+        try:
+            alignment_text = prepare_transliteration(alignment_text, transliterate)
+        except ImportError:
+            progress("error", code="packages")
+            sys.exit(1)
         alignment_texts.append(alignment_text)
-        tokens_per_line.append(len(alignment_text) if use_char_split else len(alignment_text.split()))
+        tokens_per_line.append(len(alignment_text) if mode == "jpn" else len(alignment_text.split()))
         for warning in warnings:
             progress("warning", f"줄 {i+1}: {warning}")
-        if alignment_text:
-            _, token_warnings, _ = map_and_validate_tokens(alignment_text, tokens_per_line[-1], tokenizer, args.language)
-            for warning in token_warnings:
-                progress("warning", f"줄 {i+1}: {warning}")
-
-    combined_text = "".join(alignment_texts) if use_char_split else " ".join(text for text in alignment_texts if text)
 
     try:
-        if romanize:
-            symbol_issues, truncated = romanization_symbol_issues(lines, alignment_texts)
-            if symbol_issues:
-                progress("error", code="unsupported_lyrics", unsupported=symbol_issues, truncated=truncated)
-                sys.exit(1)
+        symbol_issues, truncated = romanization_symbol_issues(lines, alignment_texts)
+        if symbol_issues:
+            progress("error", code="unsupported_lyrics", unsupported=symbol_issues, truncated=truncated)
+            sys.exit(1)
         if not any(tokens_per_line):
             word_timestamps = []
         else:
-            tokens_starred, text_starred = preprocess_text(
-                combined_text,
-                romanize=romanize,
-                language=args.language,
-                split_size="word",
-            )
+            tokens_starred, text_starred = [], []
+            for line, text, mode, expected in zip(lines, alignment_texts, alignment_modes, tokens_per_line):
+                if not text:
+                    continue
+                row_tokens, row_text = preprocess_text(text, romanize=mode in NON_LATIN, language=mode, split_size="word")
+                if not isinstance(row_tokens, list) or not isinstance(row_text, list):
+                    raise ValueError("Invalid alignment token sequence")
+                row_alignment = [token for token in row_tokens if token != "<star>"]
+                if (len(row_alignment) != expected or len(row_text) != len(row_tokens) or
+                        any((token == "<star>") != (display == "<star>")
+                            for token, display in zip(row_tokens, row_text))):
+                    raise ValueError("Lyric token count does not match its source row")
+                if unsupported_alignment_characters(row_tokens, tokenizer) or any(not token.strip() for token in row_alignment):
+                    details, truncated = collect_lyric_issues([line], [text], preprocess_text, tokenizer, mode in NON_LATIN, mode)
+                    progress("error", code="unsupported_lyrics", unsupported=details, truncated=truncated)
+                    sys.exit(1)
+                tokens_starred.extend(row_tokens)
+                text_starred.extend(row_text)
             try:
                 unsupported = unsupported_alignment_characters(tokens_starred, tokenizer)
             except Exception as e:
@@ -562,8 +589,7 @@ def main():
                 sys.exit(1)
             alignment_tokens = [token for token in tokens_starred if token != "<star>"]
             if unsupported or any(not token.strip() for token in alignment_tokens):
-                details, truncated = collect_lyric_issues(lines, alignment_texts, preprocess_text, tokenizer, romanize, args.language)
-                progress("error", code="unsupported_lyrics", unsupported=details, truncated=truncated)
+                progress("error", code="unsupported_lyrics")
                 sys.exit(1)
             if len(alignment_tokens) != sum(tokens_per_line):
                 raise ValueError("가사 일부가 정렬 모델에서 정규화되어 원문 줄과 대응하지 않습니다")
@@ -583,6 +609,8 @@ def main():
                 )
                 spans = get_spans(tokens_starred, segments, blank_token)
                 word_timestamps = postprocess_results(text_starred, spans, stride, scores)
+                if len(word_timestamps) != sum(tokens_per_line):
+                    raise ValueError("Alignment result count does not match source rows")
             except Exception as e:
                 # Catch potential C ABI crashes (segfault, abort, etc.)
                 error_msg = f"CTC 정렬 중 네이티브 오류 발생: {e}"

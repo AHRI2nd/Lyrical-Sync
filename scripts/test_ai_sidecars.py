@@ -22,6 +22,21 @@ spec.loader.exec_module(align)
 
 
 class LyricDiagnosticTests(unittest.TestCase):
+    def test_transliterates_latin_clusters_without_modifying_symbols_or_original(self):
+        mapping = {"ñ": "n", "ü": "u", "ß": "ss", "é": "e", "œ": "oe"}
+        convert = lambda value: mapping.get(value.lower(), value)
+        source = "mañana für straße café cafe\u0301 œ １２🙂"
+        self.assertEqual(
+            align.prepare_transliteration(source, convert),
+            "manana fur strasse cafe cafe oe １２🙂",
+        )
+        self.assertEqual(source, "mañana für straße café cafe\u0301 œ １２🙂")
+
+    def test_script_mode_is_selected_per_line(self):
+        self.assertEqual(align.detect_line_mode("mañana für"), "eng")
+        self.assertEqual(align.detect_line_mode("안녕 world"), "kor")
+        self.assertEqual(align.detect_line_mode("夜空 hello"), "jpn")
+
     def test_source_mapping_handles_unicode_normalization_and_excluded_lines(self):
         import unicodedata
         def preprocess(text, **_kwargs):
@@ -54,6 +69,16 @@ class LyricDiagnosticTests(unittest.TestCase):
         issues, truncated = align.romanization_symbol_issues(lines, ["안녕🙂", "안녕"])
         self.assertEqual(issues, [{"index": 3, "characters": ["🙂"], "reason": "unsupported"}])
         self.assertFalse(truncated)
+
+    def test_romanization_reports_digits_instead_of_silently_erasing_them(self):
+        lines = [{"index": 1, "text": "안녕 123"}]
+        issues, _ = align.romanization_symbol_issues(lines, ["안녕 123"])
+        self.assertEqual(issues, [{"index": 1, "characters": ["1", "2", "3"], "reason": "unsupported"}])
+
+    def test_romanization_reports_currency_and_math_symbols(self):
+        lines = [{"index": 2, "text": "안녕$world+"}]
+        issues, _ = align.romanization_symbol_issues(lines, ["안녕$world+"])
+        self.assertEqual(issues, [{"index": 2, "characters": ["$", "+"], "reason": "unsupported"}])
 
 
 class VocalActivityTests(unittest.TestCase):
@@ -550,9 +575,11 @@ def get_alignments(emissions, tokens, tokenizer):
     return tokens, [0.0] * len(tokens), 0
 def get_spans(tokens, segments, blank_token): return segments
 def postprocess_results(text, spans, stride, scores):
-    return [{"text": token, "start": float('nan') if "bad" in token else i + 0.2,
+    text = [token for token in text if token != "<star>"]
+    output = [{"text": token, "start": float('nan') if "bad" in token else i + 0.2,
              "end": i + 0.8, "score": -0.1}
             for i, token in enumerate(text)]
+    return output[:-1] if "lost" in text else output
 ''', encoding="utf-8")
             lyric = "bad" if bad_timestamps else "hello world"
             payload = lyric_lines if lyric_lines is not None else [{"index": 3, "text": lyric}]
@@ -588,6 +615,11 @@ def postprocess_results(text, spans, stride, scores):
         output = json.loads(result.stdout)
         self.assertEqual([line["index"] for line in output["lines"]], [3])
         self.assertEqual([output["lines"][0]["start"], output["lines"][0]["end"]], [0.2, 1.8])
+
+    def test_missing_postprocessed_token_does_not_shift_later_rows(self):
+        result = self.run_alignment(lyric_lines=[{"index": 0, "text": "hello"}, {"index": 1, "text": "lost"}])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "")
 
     def test_equal_score_lines_receive_neutral_relative_confidence(self):
         result = self.run_alignment(lyric_lines=[
@@ -643,7 +675,7 @@ def postprocess_results(text, spans, stride, scores):
 class EmbeddedAlignmentExecutionTests(unittest.TestCase):
     """Exercise the actual shipped Python script without a network/model download."""
 
-    def run_alignment(self, models_dir, payload, *, mock_dependencies=None, language="eng"):
+    def run_alignment(self, models_dir, payload, *, mock_dependencies=None, language="eng", mock_unidecode=True):
         import hashlib
         model = Path(models_dir) / "ctc-forced-aligner.onnx"
         model.write_bytes(b"trusted-model-fixture")
@@ -663,6 +695,15 @@ class EmbeddedAlignmentExecutionTests(unittest.TestCase):
                 " return range(32000), sr\n",
                 encoding="utf-8",
             )
+            unidecode_path = Path(mock_dependencies) / "unidecode.py"
+            if mock_unidecode:
+                unidecode_path.write_text(
+                    "def unidecode(text):\n"
+                    " return text.translate(str.maketrans({'ñ':'n','ü':'u','ß':'ss','é':'e'}))\n",
+                    encoding="utf-8",
+                )
+            else:
+                unidecode_path.unlink(missing_ok=True)
         return subprocess.run(command, input=payload, capture_output=True, text=True,
                               env=env, timeout=10)
 
@@ -674,6 +715,51 @@ class EmbeddedAlignmentExecutionTests(unittest.TestCase):
             self.assertEqual(payload["status"], "error")
             self.assertEqual(payload["code"], "general")
             self.assertNotIn("message", payload)
+
+    def test_mixed_script_rows_keep_their_own_timestamps(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "onnxruntime.py").write_text(
+                "from types import SimpleNamespace\n"
+                "class InferenceSession:\n"
+                " def __init__(self, path): pass\n"
+                " def get_inputs(self): return [SimpleNamespace(name='input')]\n"
+                " def get_outputs(self): return [SimpleNamespace(name='output')]\n", encoding="utf-8")
+            (root / "numpy.py").write_text("", encoding="utf-8")
+            package = root / "ctc_forced_aligner"
+            package.mkdir()
+            (package / "__init__.py").write_text(
+                "class Tokenizer:\n"
+                " def encode(self, text): return list(text)\n"
+                " def decode(self, tokens): return ''.join(tokens)\n"
+                " def get_vocab(self): return {c:i for i,c in enumerate('abcdefghijklmnopqrstuvwxyz ')}\n"
+                "def generate_emissions(session, audio, batch_size): return (list(range(128)), 0.02)\n"
+                "def preprocess_text(text, romanize, language, split_size):\n"
+                " parts = list(text) if language == 'jpn' else text.split()\n"
+                " tokens=[]; displayed=[]\n"
+                " for part in parts:\n"
+                "  prepared = part.translate(str.maketrans({'日':'n','月':'r','안':'a','녕':'n'})).lower()\n"
+                "  tokens.extend(['<star>', ' '.join(prepared)]); displayed.extend(['<star>', part])\n"
+                " return tokens, displayed\n"
+                "def get_alignments(emissions, tokens, tokenizer): return tokens, [], 0\n"
+                "def get_spans(tokens, segments, blank): return tokens\n"
+                "def postprocess_results(text, spans, stride, scores):\n"
+                " words=[word for word in text if word != '<star>']\n"
+                " return [dict(text=word,start=i*0.2,end=(i+1)*0.2,score=-0.1) for i,word in enumerate(words)]\n",
+                encoding="utf-8")
+            payload = json.dumps([
+                {"index": 1, "text": "mañana"},
+                {"index": 3, "text": "日 月"},
+                {"index": 5, "text": "안녕 hello"},
+                {"index": 7, "text": "日 für"},
+                {"index": 8, "text": "straße"},
+            ])
+            result = self.run_alignment(root, payload, mock_dependencies=root)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(
+                [(row["index"], row["start"], row["end"]) for row in json.loads(result.stdout)["lines"]],
+                [(1, 0.0, 0.2), (3, 0.2, 0.6), (5, 0.6, 1.0), (7, 1.0, 1.8), (8, 1.8, 2.0)],
+            )
 
     def test_normal_alignment_generates_emissions_before_native_ctc(self):
         import json
@@ -739,6 +825,21 @@ class EmbeddedAlignmentExecutionTests(unittest.TestCase):
             )
             self.assertIn('"status": "analyzing"', result.stderr)
             self.assertEqual(output["confidence_unit"], "batch_relative_0_to_1_not_probability")
+
+            accented = self.run_alignment(
+                root,
+                json.dumps([{"index": 3, "text": "mañana für straße"}, {"index": 9, "text": "world"}]),
+                mock_dependencies=root,
+            )
+            self.assertEqual(accented.returncode, 0, accented.stderr)
+            self.assertEqual(
+                [(row["index"], row["start"], row["end"]) for row in json.loads(accented.stdout)["lines"]],
+                [(3, 0.0, 0.6), (9, 0.6, 0.8)],
+            )
+            missing = self.run_alignment(root, json.dumps([{"index": 0, "text": "mañana"}]),
+                                         mock_dependencies=root, mock_unidecode=False)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertTrue(any(json.loads(line).get("code") == "packages" for line in missing.stderr.splitlines()))
 
     def test_empty_normalized_word_is_rejected_before_native_ctc(self):
         import json
@@ -836,7 +937,7 @@ class EmbeddedAlignmentExecutionTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             events = [json.loads(line) for line in result.stderr.splitlines()]
             self.assertTrue(any(
-                event.get("code") == "general"
+                event.get("code") in {"general", "unsupported_lyrics"}
                 for event in events
             ))
             self.assertEqual(result.stdout, "")

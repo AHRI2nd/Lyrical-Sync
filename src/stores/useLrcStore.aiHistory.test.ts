@@ -25,6 +25,12 @@ it('preserves hyphenated lyric text after applying AI timestamps', async () => {
  expect(useLrcStore.getState().doc.lines[0]).toMatchObject({text:'paper-thin', timestamp:7});
  expect(serializeLrc(useLrcStore.getState().doc)).toContain('paper-thin');
 });
+it('preserves accented lyric text in the editor and LRC after alignment', async () => {
+ useLrcStore.setState({doc:doc('mañana für straße')});
+ const run=await startAlignment(); run.finish(); await run.pending;
+ expect(useLrcStore.getState().doc.lines[0]).toMatchObject({text:'mañana für straße', timestamp:7});
+ expect(serializeLrc(useLrcStore.getState().doc)).toContain('mañana für straße');
+});
 it('preserves unsupported character details from the alignment error', async () => {
  const message='AI_SYNC_ERROR:unsupported_lyrics:{"unsupported":[{"index":0,"characters":["🙂"]}]}';
  vi.mocked(invoke).mockImplementation(command => command === 'run_alignment' ? Promise.reject(message) : Promise.resolve(undefined));
