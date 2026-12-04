@@ -690,7 +690,7 @@ class EmbeddedAlignmentExecutionTests(unittest.TestCase):
             result = self.run_alignment(
                 root,
                 json.dumps([
-                    {"index": 7, "text": "hello"},
+                    {"index": 7, "text": "paper-thin"},
                     {"index": 8, "text": "world"},
                 ]),
                 mock_dependencies=root,
@@ -700,7 +700,7 @@ class EmbeddedAlignmentExecutionTests(unittest.TestCase):
             self.assertEqual([line["index"] for line in output["lines"]], [7, 8])
             self.assertEqual(
                 [(line["start"], line["end"]) for line in output["lines"]],
-                [(0.0, 0.2), (0.2, 0.4)],
+                [(0.0, 0.4), (0.4, 0.6)],
             )
             self.assertIn('"status": "analyzing"', result.stderr)
             self.assertEqual(output["confidence_unit"], "batch_relative_0_to_1_not_probability")
@@ -902,6 +902,8 @@ class EmbeddedAlignmentExecutionTests(unittest.TestCase):
             self.assertTrue(any(
                 event.get("code") == "unsupported_lyrics" for event in events
             ))
+            error = next(event for event in events if event.get("code") == "unsupported_lyrics")
+            self.assertEqual(error.get("unsupported"), [{"index": 7, "characters": ["🙂"]}])
             self.assertEqual(result.stdout, "")
 
 

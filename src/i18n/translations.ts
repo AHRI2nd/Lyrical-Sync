@@ -526,6 +526,7 @@ export interface Translations {
   aiSyncErrorAudio: string;
   aiSyncErrorAudioTooShort: string;
   aiSyncErrorUnsupported: string;
+  aiSyncUnsupportedLine: string;
   aiSyncWarning: string;
   aiSyncStatusLoadingModel: string;
   aiSyncStatusLoadingAudio: string;
@@ -1231,6 +1232,7 @@ const ko: Translations = {
   aiSyncErrorAudio: "선택한 오디오를 처리하지 못했습니다.",
   aiSyncErrorAudioTooShort: "오디오가 너무 짧아 가사를 정렬할 수 없습니다.",
   aiSyncErrorUnsupported: "정렬 모델이 일부 가사 문자를 지원하지 않습니다.",
+  aiSyncUnsupportedLine: "줄",
   aiSyncWarning: "AI 정렬에서 경고가 발생했습니다. 해당 가사 줄을 확인해 주세요.",
   aiSyncStatusLoadingModel: "모델 로딩 중...",
   aiSyncStatusLoadingAudio: "오디오 로딩 중...",
@@ -1936,6 +1938,7 @@ const en: Translations = {
   aiSyncErrorAudio: "The selected audio could not be processed.",
   aiSyncErrorAudioTooShort: "The audio is too short to align these lyrics.",
   aiSyncErrorUnsupported: "The alignment model does not support some lyric characters.",
+  aiSyncUnsupportedLine: "Line",
   aiSyncWarning: "AI alignment reported a warning. Review the affected lyric rows.",
   aiSyncStatusLoadingModel: "Loading model...",
   aiSyncStatusLoadingAudio: "Loading audio...",
@@ -2640,6 +2643,7 @@ const ja: Translations = {
   aiSyncErrorAudio: "選択した音声を処理できませんでした。",
   aiSyncErrorAudioTooShort: "音声が短すぎるため歌詞を整列できません。",
   aiSyncErrorUnsupported: "アライメントモデルが一部の歌詞文字に対応していません。",
+  aiSyncUnsupportedLine: "行",
   aiSyncWarning: "AI同期で警告が発生しました。該当する歌詞行を確認してください。",
   aiSyncStatusLoadingModel: "モデル読み込み中...",
   aiSyncStatusLoadingAudio: "音声読み込み中...",

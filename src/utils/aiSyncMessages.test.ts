@@ -3,6 +3,11 @@ import { translations } from "../i18n/translations";
 import { localizeAiSyncError } from "./aiSyncMessages";
 
 describe("localizeAiSyncError", () => {
+  it("shows unsupported characters and original line numbers", () => {
+    const message = 'AI_SYNC_ERROR:unsupported_lyrics:{"unsupported":[{"index":7,"characters":["🙂"]}]}';
+    expect(localizeAiSyncError(message, translations.en)).toContain("🙂");
+    expect(localizeAiSyncError(message, translations.en)).toContain("8");
+  });
   it.each(["en", "ja"] as const)("maps stable sidecar error codes to the %s locale", (lang) => {
     const t = translations[lang];
     expect(localizeAiSyncError("AI_SYNC_ERROR:audio_too_short", t)).toBe(t.aiSyncErrorAudioTooShort);

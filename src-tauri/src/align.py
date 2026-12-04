@@ -14,10 +14,12 @@ import hashlib
 import tempfile
 
 
-def progress(status: str, message: str = "", percent: float = 0.0, code: str | None = None):
+def progress(status: str, message: str = "", percent: float = 0.0, code: str | None = None, unsupported=None):
     payload = {"status": status, "percent": percent}
     if status == "error":
         payload["code"] = code or "general"
+        if code == "unsupported_lyrics" and unsupported:
+            payload["unsupported"] = unsupported
     elif message:
         payload["message"] = message
     print(json.dumps(payload), file=sys.stderr, flush=True)
@@ -373,6 +375,10 @@ def main():
         warnings = []
         rejected_chars = []
 
+        # Only the alignment copy is normalized; original lyric text stays intact.
+        if not use_char_split:
+            text = text.replace("-", " ")
+
         # Characters that CTC tokenizer normalizes away or rejects
         # Punctuation-only or digit-only lines cause issues
         punct_digit_regex = re.compile(r'^[\s\W\d_]+$', re.UNICODE)
@@ -487,7 +493,14 @@ def main():
                 progress("error", f"정렬 모델 문자 사전 확인 실패: {e}", code="model")
                 sys.exit(1)
             if unsupported:
-                progress("error", "정렬 모델이 지원하지 않는 문자가 포함되어 있습니다", code="unsupported_lyrics")
+                details = []
+                for line in lines:
+                    characters = sorted({ch for ch in line["text"] if ch.casefold() in unsupported})
+                    if characters:
+                        details.append({"index": line["index"], "characters": characters[:20]})
+                    if len(details) == 20:
+                        break
+                progress("error", code="unsupported_lyrics", unsupported=details)
                 sys.exit(1)
             alignment_tokens = [token for token in tokens_starred if token != "<star>"]
             if len(alignment_tokens) != sum(tokens_per_line):

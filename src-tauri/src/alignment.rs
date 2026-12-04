@@ -103,6 +103,28 @@ fn canonical_ai_error_code(code: Option<&str>) -> &'static str {
     }
 }
 
+fn validated_unsupported_details(details: &serde_json::Value, source: &str) -> serde_json::Value {
+    let source: serde_json::Value = serde_json::from_str(source).unwrap_or_default();
+    let mut result = Vec::new();
+    if let (Some(details), Some(lines)) = (details.as_array(), source.as_array()) {
+        for detail in details.iter().take(20) {
+            let Some(index) = detail["index"].as_u64() else { continue };
+            let Some(text) = lines.iter().find(|line| line["index"].as_u64() == Some(index))
+                .and_then(|line| line["text"].as_str()) else { continue };
+            let characters: Vec<_> = detail["characters"].as_array().into_iter().flatten().take(20)
+                .filter_map(|value| value.as_str())
+                .filter(|value| {
+                    let mut chars = value.chars();
+                    matches!((chars.next(), chars.next()), (Some(ch), None) if !ch.is_control() && text.contains(ch))
+                }).collect();
+            if !characters.is_empty() {
+                result.push(serde_json::json!({"index": index, "characters": characters}));
+            }
+        }
+    }
+    serde_json::Value::Array(result)
+}
+
 fn stage_alignment_audio_with_check(
     path: &std::path::Path,
     check_cancelled: impl FnMut() -> Result<(), String>,
@@ -269,6 +291,7 @@ pub async fn run_alignment(
     }
     let python_str = python_exe.to_string_lossy().into_owned();
 
+    let detail_source = lines_json.clone();
     let progress = |line: &str| -> Result<(), String> {
         if let Ok(val) = serde_json::from_str::<serde_json::Value>(line) {
             let status = val["status"].as_str().unwrap_or("").to_string();
@@ -288,6 +311,12 @@ pub async fn run_alignment(
                 },
             );
             if status == "error" {
+                if code.as_deref() == Some("unsupported_lyrics") {
+                    let details = validated_unsupported_details(&val["unsupported"], &detail_source);
+                    if details.as_array().is_some_and(|entries| !entries.is_empty()) {
+                        return Err(format!("AI_SYNC_ERROR:unsupported_lyrics:{}", serde_json::json!({"unsupported": details})));
+                    }
+                }
                 return Err(format!("AI_SYNC_ERROR:{}", code.as_deref().unwrap_or("general")));
             }
         }
@@ -623,6 +652,13 @@ mod tests {
             "general"
         );
         assert_eq!(canonical_ai_error_code(None), "general");
+    }
+
+    #[test]
+    fn unsupported_details_only_include_characters_from_the_matching_source_line() {
+        let source = r#"[{"index":7,"text":"hi🙂"}]"#;
+        let details = serde_json::json!([{"index":7,"characters":["🙂", "x", "/private"]}, {"index":8,"characters":["x"]}]);
+        assert_eq!(super::validated_unsupported_details(&details, source), serde_json::json!([{"index":7,"characters":["🙂"]}]));
     }
 
     #[test]

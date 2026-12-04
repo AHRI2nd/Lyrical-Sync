@@ -7,6 +7,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useLrcStore } from '../stores/useLrcStore';
 import { useSettingsStore } from '../stores/useSettingsStore';
 import { defaultDocument } from '../types/lrc';
+import { serializeLrc } from '../utils/lrcParser';
 const deferred = <T,>() => { let resolve!: (value:T)=>void; const promise = new Promise<T>(r => { resolve=r; }); return {promise,resolve}; };
 const doc = (text='original') => ({...defaultDocument(),lines:[{id:'a',timestamp:1,text}]});
 beforeEach(() => { useLrcStore.getState().cancelAiSync(); vi.mocked(invoke).mockReset(); useSettingsStore.setState({spotifyMode:false,deviceMode:false,youtubeMode:false}); useLrcStore.getState().newLrc(); useLrcStore.setState({doc:doc(),audioPath:'/synthetic.wav',isDirty:false}); });
@@ -17,6 +18,20 @@ async function startAlignment() {
  await vi.waitFor(()=>expect(invoke).toHaveBeenCalledWith('run_alignment',expect.anything()));
  return {pending,finish:()=>run.resolve(JSON.stringify([{index:0,start:7,end:8,confidence:1}]))};
 }
+it('preserves hyphenated lyric text after applying AI timestamps', async () => {
+ useLrcStore.setState({doc:doc('paper-thin')});
+ const run=await startAlignment();
+ run.finish(); await run.pending;
+ expect(useLrcStore.getState().doc.lines[0]).toMatchObject({text:'paper-thin', timestamp:7});
+ expect(serializeLrc(useLrcStore.getState().doc)).toContain('paper-thin');
+});
+it('preserves unsupported character details from the alignment error', async () => {
+ const message='AI_SYNC_ERROR:unsupported_lyrics:{"unsupported":[{"index":0,"characters":["🙂"]}]}';
+ vi.mocked(invoke).mockImplementation(command => command === 'run_alignment' ? Promise.reject(message) : Promise.resolve(undefined));
+ await useLrcStore.getState().runAiSync('eng',0,false,false);
+ expect(useLrcStore.getState().aiSyncMessage).toBe(message);
+ expect(useLrcStore.getState().aiSyncStatus).toBe('error');
+});
 it('F1: Undo during AI preserves the user-selected historical text', async () => {
  useLrcStore.getState().updateLine('a',{text:'edited'});
  const run=await startAlignment();
