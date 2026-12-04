@@ -527,6 +527,10 @@ export interface Translations {
   aiSyncErrorAudioTooShort: string;
   aiSyncErrorUnsupported: string;
   aiSyncUnsupportedLine: string;
+  aiSyncEmptyToken: string;
+  aiSyncDetailsTruncated: string;
+  aiSyncSkippedRows: string;
+  aiSyncRemovedSymbols: string;
   aiSyncWarning: string;
   aiSyncStatusLoadingModel: string;
   aiSyncStatusLoadingAudio: string;
@@ -1233,6 +1237,10 @@ const ko: Translations = {
   aiSyncErrorAudioTooShort: "오디오가 너무 짧아 가사를 정렬할 수 없습니다.",
   aiSyncErrorUnsupported: "정렬 모델이 일부 가사 문자를 지원하지 않습니다.",
   aiSyncUnsupportedLine: "줄",
+  aiSyncEmptyToken: "정렬할 수 없는 항목",
+  aiSyncDetailsTruncated: "추가 항목이 생략되었습니다.",
+  aiSyncSkippedRows: "정렬되지 않은 가사 줄",
+  aiSyncRemovedSymbols: "정렬에서 음악 기호가 제외된 줄",
   aiSyncWarning: "AI 정렬에서 경고가 발생했습니다. 해당 가사 줄을 확인해 주세요.",
   aiSyncStatusLoadingModel: "모델 로딩 중...",
   aiSyncStatusLoadingAudio: "오디오 로딩 중...",
@@ -1939,6 +1947,10 @@ const en: Translations = {
   aiSyncErrorAudioTooShort: "The audio is too short to align these lyrics.",
   aiSyncErrorUnsupported: "The alignment model does not support some lyric characters.",
   aiSyncUnsupportedLine: "Line",
+  aiSyncEmptyToken: "unalignable text",
+  aiSyncDetailsTruncated: "Additional items were omitted.",
+  aiSyncSkippedRows: "Lyric lines not aligned",
+  aiSyncRemovedSymbols: "Lines with musical symbols omitted from alignment",
   aiSyncWarning: "AI alignment reported a warning. Review the affected lyric rows.",
   aiSyncStatusLoadingModel: "Loading model...",
   aiSyncStatusLoadingAudio: "Loading audio...",
@@ -2644,6 +2656,10 @@ const ja: Translations = {
   aiSyncErrorAudioTooShort: "音声が短すぎるため歌詞を整列できません。",
   aiSyncErrorUnsupported: "アライメントモデルが一部の歌詞文字に対応していません。",
   aiSyncUnsupportedLine: "行",
+  aiSyncEmptyToken: "整列できない項目",
+  aiSyncDetailsTruncated: "他の項目は省略されました。",
+  aiSyncSkippedRows: "整列されなかった歌詞行",
+  aiSyncRemovedSymbols: "音楽記号を除いて整列した行",
   aiSyncWarning: "AI同期で警告が発生しました。該当する歌詞行を確認してください。",
   aiSyncStatusLoadingModel: "モデル読み込み中...",
   aiSyncStatusLoadingAudio: "音声読み込み中...",

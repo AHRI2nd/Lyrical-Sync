@@ -32,6 +32,19 @@ it('preserves unsupported character details from the alignment error', async () 
  expect(useLrcStore.getState().aiSyncMessage).toBe(message);
  expect(useLrcStore.getState().aiSyncStatus).toBe('error');
 });
+it('reports non-empty lyric rows skipped by alignment', async () => {
+ useLrcStore.setState({doc:{...defaultDocument(),lines:[{id:'a',timestamp:1,text:'hello'},{id:'b',timestamp:2,text:'123'}]}});
+ vi.mocked(invoke).mockImplementation(command => command === 'run_alignment' ? Promise.resolve(JSON.stringify([{index:0,start:0,end:1,confidence:1}])) : Promise.resolve(undefined));
+ await useLrcStore.getState().runAiSync('eng',0,false,false);
+ expect(useLrcStore.getState().aiSyncMessage).toBe('AI_SYNC_NOTICE:{"skipped":[2],"symbols":[],"truncated":false}');
+ expect(useLrcStore.getState().doc.lines[1].text).toBe('123');
+});
+it('reports rows whose musical symbols were omitted from alignment', async () => {
+ useLrcStore.setState({doc:doc('hello♪')});
+ const run=await startAlignment(); run.finish(); await run.pending;
+ expect(useLrcStore.getState().aiSyncMessage).toBe('AI_SYNC_NOTICE:{"skipped":[],"symbols":[1],"truncated":false}');
+ expect(useLrcStore.getState().doc.lines[0].text).toBe('hello♪');
+});
 it('F1: Undo during AI preserves the user-selected historical text', async () => {
  useLrcStore.getState().updateLine('a',{text:'edited'});
  const run=await startAlignment();

@@ -1239,7 +1239,7 @@ export const useLrcStore = create<LrcStore>((rawSet, get) => {
 
     try {
       unlisten = await listen<AlignmentProgressEvent>("alignment-progress", (e) => {
-        if (isCurrentOwner() && e.payload.runId === runId) {
+        if (isCurrentOwner() && get().aiSyncStatus === "running" && e.payload.runId === runId) {
           set({
             aiSyncProgressStatus: e.payload.status,
             aiSyncMessage: e.payload.status === "error"
@@ -1281,6 +1281,8 @@ export const useLrcStore = create<LrcStore>((rawSet, get) => {
       const vocalSegments: [number, number][] = Array.isArray(parsed) ? [] : (parsed.vocal_segments ?? []);
       const separated: boolean = Array.isArray(parsed) ? false : !!parsed.separated;
       const byIndex = new Map(results.map((r) => [r.index, r]));
+      const skippedRows = nonBlank.filter(({ idx }) => !byIndex.has(idx)).map(({ idx }) => idx + 1);
+      const symbolRows = nonBlank.filter(({ line, idx }) => byIndex.has(idx) && /[♪♫♩♬♭♯]/u.test(line.text)).map(({ idx }) => idx + 1);
 
       // 간주 뒤 보컬이 다시 시작하는 지점(분리 스템 VAD). prevEnd 직후 첫 보컬 구간 시작.
       const vocalResumeAfter = (t: number): number | null => {
@@ -1371,6 +1373,10 @@ export const useLrcStore = create<LrcStore>((rawSet, get) => {
         doc: { ...get().doc, lines: finalLines },
         aiSyncStatus: "done",
         aiSyncProgressStatus: "done",
+        aiSyncMessage: skippedRows.length || symbolRows.length ? `AI_SYNC_NOTICE:${JSON.stringify({
+          skipped: skippedRows.slice(0, 20), symbols: symbolRows.slice(0, 20),
+          truncated: skippedRows.length > 20 || symbolRows.length > 20,
+        })}` : "",
         aiDraftConfidence: confidence,
         isDirty: true,
       });

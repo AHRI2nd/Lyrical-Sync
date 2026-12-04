@@ -3,6 +3,12 @@ import { translations } from "../i18n/translations";
 import { localizeAiSyncError } from "./aiSyncMessages";
 
 describe("localizeAiSyncError", () => {
+  it("shows location for empty tokens and indicates omitted details", () => {
+    const message = 'AI_SYNC_ERROR:unsupported_lyrics:{"version":1,"truncated":true,"unsupported":[{"index":2,"characters":[],"reason":"empty"}]}';
+    const result = localizeAiSyncError(message, translations.en);
+    expect(result).toContain("Line 3");
+    expect(result).toContain(translations.en.aiSyncDetailsTruncated);
+  });
   it("shows unsupported characters and original line numbers", () => {
     const message = 'AI_SYNC_ERROR:unsupported_lyrics:{"unsupported":[{"index":7,"characters":["🙂"]}]}';
     expect(localizeAiSyncError(message, translations.en)).toContain("🙂");

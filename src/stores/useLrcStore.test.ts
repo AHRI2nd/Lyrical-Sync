@@ -894,6 +894,8 @@ describe("useLrcStore — runAiSync blank-line timestamp placement", () => {
     await running;
     expect(useLrcStore.getState().aiSyncStatus).toBe("error");
     expect(useLrcStore.getState().aiSyncMessage).toBe("Error: AI_SYNC_ERROR:model");
+    receiveProgress({ payload: { runId: args.runId, status: "error", code: "general", percent: 0 } });
+    expect(useLrcStore.getState().aiSyncMessage).toBe("Error: AI_SYNC_ERROR:model");
   });
 
   it("places blank lines via prevEnd+offset/nextStart clamp, including a run of consecutive blanks and a trailing unbounded blank", async () => {

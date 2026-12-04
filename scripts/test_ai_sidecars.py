@@ -21,6 +21,41 @@ align = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(align)
 
 
+class LyricDiagnosticTests(unittest.TestCase):
+    def test_source_mapping_handles_unicode_normalization_and_excluded_lines(self):
+        import unicodedata
+        def preprocess(text, **_kwargs):
+            normalized = unicodedata.normalize("NFKC", text).lower()
+            return ["<star>", " ".join(normalized)], ["<star>", text]
+        class Tokenizer:
+            def get_vocab(self):
+                return {ch: i for i, ch in enumerate("abcdefghijklmnopqrstuvwxyz'")}
+        lines = [{"index": 2, "text": "straße cafe\u0301 １２"}, {"index": 4, "text": "123"}]
+        issues, truncated = align.collect_lyric_issues(lines, [lines[0]["text"], ""], preprocess, Tokenizer(), False, "eng")
+        self.assertFalse(truncated)
+        self.assertEqual([entry["index"] for entry in issues], [2])
+        self.assertEqual(set(issues[0]["characters"]), {"ß", "e", "\u0301", "１", "２"})
+
+    def test_diagnostics_are_bounded_and_report_truncation(self):
+        def preprocess(text, **_kwargs):
+            return ["<star>", " ".join(text)], ["<star>", text]
+        class Tokenizer:
+            def get_vocab(self): return {"a": 0}
+        lines = [{"index": i, "text": "a🙂"} for i in range(21)]
+        issues, truncated = align.collect_lyric_issues(lines, [line["text"] for line in lines], preprocess, Tokenizer(), False, "eng")
+        self.assertEqual(len(issues), 20)
+        self.assertTrue(truncated)
+
+    def test_japanese_separators_do_not_create_alignment_units(self):
+        self.assertEqual(align.filter_character_separators("愛 - 、夢🙂"), "愛夢🙂")
+
+    def test_romanization_reports_symbols_that_would_otherwise_disappear(self):
+        lines = [{"index": 3, "text": "안녕🙂"}, {"index": 8, "text": "안녕♫"}]
+        issues, truncated = align.romanization_symbol_issues(lines, ["안녕🙂", "안녕"])
+        self.assertEqual(issues, [{"index": 3, "characters": ["🙂"], "reason": "unsupported"}])
+        self.assertFalse(truncated)
+
+
 class VocalActivityTests(unittest.TestCase):
     def test_ai_pcm_stream_is_read_as_little_endian_interleaved_float32(self):
         import numpy as np
@@ -752,7 +787,7 @@ class EmbeddedAlignmentExecutionTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             events = [json.loads(line) for line in result.stderr.splitlines()]
             self.assertTrue(any(
-                event.get("code") == "general"
+                event.get("code") == "unsupported_lyrics" and event.get("unsupported", [{}])[0].get("reason") == "empty"
                 for event in events
             ))
             self.assertNotIn("AssertionError: native CTC must not run", result.stderr)
@@ -862,6 +897,18 @@ class EmbeddedAlignmentExecutionTests(unittest.TestCase):
             self.assertEqual(valid.returncode, 0, valid.stderr)
             self.assertEqual(json.loads(valid.stdout)["lines"][0]["index"], 7)
 
+            separated = self.run_alignment(
+                root,
+                json.dumps([{"index": 7, "text": "日 - 、"}, {"index": 9, "text": "日"}]),
+                mock_dependencies=root,
+                language="jpn",
+            )
+            self.assertEqual(separated.returncode, 0, separated.stderr)
+            self.assertEqual(
+                [(row["index"], row["start"], row["end"]) for row in json.loads(separated.stdout)["lines"]],
+                [(7, 0.0, 0.2), (9, 0.2, 0.4)],
+            )
+
     def test_unknown_alignment_character_is_rejected_before_native_ctc(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -903,7 +950,7 @@ class EmbeddedAlignmentExecutionTests(unittest.TestCase):
                 event.get("code") == "unsupported_lyrics" for event in events
             ))
             error = next(event for event in events if event.get("code") == "unsupported_lyrics")
-            self.assertEqual(error.get("unsupported"), [{"index": 7, "characters": ["🙂"]}])
+            self.assertEqual(error.get("unsupported"), [{"index": 7, "characters": ["🙂"], "reason": "unsupported"}])
             self.assertEqual(result.stdout, "")
 
 

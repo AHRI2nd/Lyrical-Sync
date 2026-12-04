@@ -1,5 +1,18 @@
 import type { Translations } from "../i18n/translations";
 
+export function localizeAiSyncNotice(message: string, t: Translations): string {
+  try {
+    const value = JSON.parse(message.slice("AI_SYNC_NOTICE:".length));
+    const rows = (input: unknown) => Array.isArray(input)
+      ? input.filter((n): n is number => Number.isSafeInteger(n) && n > 0).slice(0, 20).join(",") : "";
+    const skipped = rows(value.skipped);
+    const symbols = rows(value.symbols);
+    return [skipped && `${t.aiSyncSkippedRows}: ${skipped}`,
+      symbols && `${t.aiSyncRemovedSymbols}: ${symbols}`,
+      value.truncated === true && t.aiSyncDetailsTruncated].filter(Boolean).join("; ");
+  } catch { return t.aiSyncWarning; }
+}
+
 export function localizeAiSyncError(message: string, t: Translations): string {
   const normalized = message.replace(/^Error:\s*/i, "").trim();
   const detailPrefix = "AI_SYNC_ERROR:unsupported_lyrics:";
@@ -9,13 +22,15 @@ export function localizeAiSyncError(message: string, t: Translations): string {
       if (Array.isArray(parsed.unsupported)) {
         const entries = parsed.unsupported.slice(0, 20).flatMap((entry: unknown) => {
           if (!entry || typeof entry !== "object") return [];
-          const { index, characters } = entry as { index?: unknown; characters?: unknown };
+          const { index, characters, reason } = entry as { index?: unknown; characters?: unknown; reason?: unknown };
           if (!Number.isSafeInteger(index) || (index as number) < 0 || !Array.isArray(characters)) return [];
           const chars = characters.filter((value: unknown): value is string =>
             typeof value === "string" && [...value].length === 1 && !/[\u0000-\u001f\u007f-\u009f]/u.test(value)).slice(0, 20);
-          return chars.length ? [`${t.aiSyncUnsupportedLine} ${(index as number) + 1}: ${chars.join(" ")}`] : [];
+          const location = `${t.aiSyncUnsupportedLine} ${(index as number) + 1}`;
+          if (chars.length) return [`${location}: ${chars.join(" ")}`];
+          return reason === "empty" || reason === "unsupported" ? [`${location}: ${t.aiSyncEmptyToken}`] : [];
         });
-        if (entries.length) return `${t.aiSyncErrorUnsupported} ${entries.join("; ")}`;
+        if (entries.length) return `${t.aiSyncErrorUnsupported} ${entries.join("; ")}${parsed.truncated === true ? ` ${t.aiSyncDetailsTruncated}` : ""}`;
       }
     } catch { /* Fall back to the generic localized error. */ }
     return t.aiSyncErrorUnsupported;

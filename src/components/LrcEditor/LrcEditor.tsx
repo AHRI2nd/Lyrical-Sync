@@ -16,7 +16,7 @@ import { serviceControls } from "../../utils/serviceControls";
 import { deviceControls } from "../../utils/deviceControls";
 import { MODEL_DEFS } from "../../utils/modelDefs";
 import { checkModelFiles } from "../../utils/modelInventory";
-import { localizeAiSyncError } from "../../utils/aiSyncMessages";
+import { localizeAiSyncError, localizeAiSyncNotice } from "../../utils/aiSyncMessages";
 import { listenSafely } from "../../utils/safeListen";
 import { setModelsDirOverride } from "../../utils/modelsDirOverride";
 import { anyModalOpen } from "../../utils/modalGuard";
@@ -952,7 +952,9 @@ export function LrcEditor({ onPreview, onOpenShortcuts }: { onPreview: () => voi
   const aiUnavailableReason = isRunning ? t.aiSyncRunning : aiSyncModeUnsupported ? t.aiSyncModeUnsupported : !canRunAi ? (modelInventoryError ? t.aiSyncModelInventoryError : t.aiSyncNoModel) : !audioPath ? t.aiSyncNoAudio : "";
   const displayMessage = aiSyncStatus === "error" || aiSyncProgressStatus === "error"
     ? localizeAiSyncError(aiSyncMessage, t)
-    : (PROGRESS_STATUS_MAP[aiSyncProgressStatus] ?? aiSyncMessage);
+    : aiSyncStatus === "done" && aiSyncMessage.startsWith("AI_SYNC_NOTICE:")
+      ? localizeAiSyncNotice(aiSyncMessage, t)
+      : (PROGRESS_STATUS_MAP[aiSyncProgressStatus] ?? aiSyncMessage);
 
 
   return (
@@ -1086,9 +1088,9 @@ export function LrcEditor({ onPreview, onOpenShortcuts }: { onPreview: () => voi
 
       {!charMode && (<>
       {/* AI progress message */}
-      {(isRunning || aiSyncStatus === "error") && displayMessage && (
+      {(isRunning || aiSyncStatus === "error" || (aiSyncStatus === "done" && aiSyncMessage.startsWith("AI_SYNC_NOTICE:"))) && displayMessage && (
         <div className={[
-          "text-xs px-2 py-1 rounded",
+          "text-xs px-2 py-1 rounded break-words",
           aiSyncStatus === "error"
             ? "text-red-300 bg-red-900/30"
             : "text-[var(--ls-accent)] bg-[var(--ls-primary)]/30",

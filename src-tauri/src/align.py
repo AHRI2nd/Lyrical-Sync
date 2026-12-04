@@ -12,14 +12,17 @@ import math
 import os
 import hashlib
 import tempfile
+import unicodedata
 
 
-def progress(status: str, message: str = "", percent: float = 0.0, code: str | None = None, unsupported=None):
+def progress(status: str, message: str = "", percent: float = 0.0, code: str | None = None, unsupported=None, truncated=False):
     payload = {"status": status, "percent": percent}
     if status == "error":
         payload["code"] = code or "general"
         if code == "unsupported_lyrics" and unsupported:
             payload["unsupported"] = unsupported
+            payload["version"] = 1
+            payload["truncated"] = truncated
     elif message:
         payload["message"] = message
     print(json.dumps(payload), file=sys.stderr, flush=True)
@@ -235,6 +238,64 @@ def unsupported_alignment_characters(tokens, tokenizer):
     return unsupported
 
 
+def filter_character_separators(text):
+    """Exclude only whitespace and punctuation from character-level alignment."""
+    return "".join(ch for ch in text if not ch.isspace() and not unicodedata.category(ch).startswith("P"))
+
+
+def romanization_symbol_issues(lines, alignment_texts):
+    """Reject symbols that the romanizer would silently erase from mixed text."""
+    issues = []
+    truncated = False
+    for line, text in zip(lines, alignment_texts):
+        symbols = list(dict.fromkeys(ch for ch in text if unicodedata.category(ch) == "So"))
+        if not symbols:
+            continue
+        if len(issues) == 20:
+            truncated = True
+            break
+        if len(symbols) > 20:
+            truncated = True
+        issues.append({"index": line["index"], "characters": symbols[:20], "reason": "unsupported"})
+    return issues, truncated
+
+
+def collect_lyric_issues(lines, alignment_texts, preprocess, tokenizer, romanize, language):
+    """Locate unsupported output against each original row, never across rows."""
+    issues = []
+    truncated = False
+    for line, text in zip(lines, alignment_texts):
+        if not text:
+            continue
+        tokens, _ = preprocess(text, romanize=romanize, language=language, split_size="word")
+        unsupported = unsupported_alignment_characters(tokens, tokenizer)
+        empty = any(not token.strip() for token in tokens if token != "<star>")
+        if not unsupported and not empty:
+            continue
+        chars = []
+        original = line["text"]
+        clusters = []
+        for ch in original:
+            if clusters and unicodedata.combining(ch):
+                clusters[-1] += ch
+            else:
+                clusters.append(ch)
+        for cluster in clusters:
+            normalized = unicodedata.normalize("NFKC", cluster).lower()
+            if any(ch in unsupported for ch in normalized):
+                for ch in cluster:
+                    if not unicodedata.category(ch).startswith("C") and ch not in chars:
+                        chars.append(ch)
+        if len(issues) >= 20:
+            truncated = True
+            break
+        if len(chars) > 20:
+            truncated = True
+        issues.append({"index": line["index"], "characters": chars[:20],
+                       "reason": "unsupported" if unsupported else "empty"})
+    return issues, truncated
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--models-dir", required=True)
@@ -378,6 +439,8 @@ def main():
         # Only the alignment copy is normalized; original lyric text stays intact.
         if not use_char_split:
             text = text.replace("-", " ")
+        else:
+            text = filter_character_separators(text)
 
         # Characters that CTC tokenizer normalizes away or rejects
         # Punctuation-only or digit-only lines cause issues
@@ -478,6 +541,11 @@ def main():
     combined_text = "".join(alignment_texts) if use_char_split else " ".join(text for text in alignment_texts if text)
 
     try:
+        if romanize:
+            symbol_issues, truncated = romanization_symbol_issues(lines, alignment_texts)
+            if symbol_issues:
+                progress("error", code="unsupported_lyrics", unsupported=symbol_issues, truncated=truncated)
+                sys.exit(1)
         if not any(tokens_per_line):
             word_timestamps = []
         else:
@@ -492,17 +560,11 @@ def main():
             except Exception as e:
                 progress("error", f"정렬 모델 문자 사전 확인 실패: {e}", code="model")
                 sys.exit(1)
-            if unsupported:
-                details = []
-                for line in lines:
-                    characters = sorted({ch for ch in line["text"] if ch.casefold() in unsupported})
-                    if characters:
-                        details.append({"index": line["index"], "characters": characters[:20]})
-                    if len(details) == 20:
-                        break
-                progress("error", code="unsupported_lyrics", unsupported=details)
-                sys.exit(1)
             alignment_tokens = [token for token in tokens_starred if token != "<star>"]
+            if unsupported or any(not token.strip() for token in alignment_tokens):
+                details, truncated = collect_lyric_issues(lines, alignment_texts, preprocess_text, tokenizer, romanize, args.language)
+                progress("error", code="unsupported_lyrics", unsupported=details, truncated=truncated)
+                sys.exit(1)
             if len(alignment_tokens) != sum(tokens_per_line):
                 raise ValueError("가사 일부가 정렬 모델에서 정규화되어 원문 줄과 대응하지 않습니다")
             if any(not token.strip() for token in alignment_tokens):

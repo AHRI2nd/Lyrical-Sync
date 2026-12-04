@@ -117,8 +117,11 @@ fn validated_unsupported_details(details: &serde_json::Value, source: &str) -> s
                     let mut chars = value.chars();
                     matches!((chars.next(), chars.next()), (Some(ch), None) if !ch.is_control() && text.contains(ch))
                 }).collect();
-            if !characters.is_empty() {
-                result.push(serde_json::json!({"index": index, "characters": characters}));
+            let reason = detail["reason"].as_str().filter(|reason| matches!(*reason, "empty" | "unsupported"));
+            if !characters.is_empty() || reason.is_some() {
+                let mut item = serde_json::json!({"index": index, "characters": characters});
+                if let Some(reason) = reason { item["reason"] = serde_json::json!(reason); }
+                result.push(item);
             }
         }
     }
@@ -314,7 +317,10 @@ pub async fn run_alignment(
                 if code.as_deref() == Some("unsupported_lyrics") {
                     let details = validated_unsupported_details(&val["unsupported"], &detail_source);
                     if details.as_array().is_some_and(|entries| !entries.is_empty()) {
-                        return Err(format!("AI_SYNC_ERROR:unsupported_lyrics:{}", serde_json::json!({"unsupported": details})));
+                        return Err(format!("AI_SYNC_ERROR:unsupported_lyrics:{}", serde_json::json!({
+                            "version": 1, "unsupported": details,
+                            "truncated": val["truncated"].as_bool().unwrap_or(false)
+                        })));
                     }
                 }
                 return Err(format!("AI_SYNC_ERROR:{}", code.as_deref().unwrap_or("general")));
@@ -659,6 +665,13 @@ mod tests {
         let source = r#"[{"index":7,"text":"hi🙂"}]"#;
         let details = serde_json::json!([{"index":7,"characters":["🙂", "x", "/private"]}, {"index":8,"characters":["x"]}]);
         assert_eq!(super::validated_unsupported_details(&details, source), serde_json::json!([{"index":7,"characters":["🙂"]}]));
+    }
+
+    #[test]
+    fn empty_token_diagnostic_retains_valid_source_line_without_characters() {
+        let source = r#"[{"index":2,"text":"love 123 forever"}]"#;
+        let details = serde_json::json!([{"index":2,"characters":[],"reason":"empty"}]);
+        assert_eq!(super::validated_unsupported_details(&details, source), details);
     }
 
     #[test]

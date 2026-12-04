@@ -28,6 +28,14 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); delete (HTMLElement.prototype as unknown as { scrollIntoView?: unknown }).scrollIntoView; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+it("shows rows skipped by a completed AI alignment", () => {
+  const t = useI18nStore.getState().t;
+  useLrcStore.setState({ aiSyncStatus: "done", aiSyncProgressStatus: "done", aiSyncMessage: 'AI_SYNC_NOTICE:{"skipped":[2,4],"symbols":[],"truncated":false}' });
+  const { getByText } = render(<LrcEditor onPreview={() => {}} />);
+  expect(getByText(`${t.aiSyncSkippedRows}: 2,4`)).toBeTruthy();
+  useLrcStore.setState({ aiSyncStatus: "idle", aiSyncProgressStatus: "", aiSyncMessage: "" });
+});
+
 it("keeps the recovered active row stable through playback state updates in Strict Mode", async () => {
   const doc = { ...defaultDocument(), lines: [{ id: "recovered", text: "Recovered lyric", timestamp: 1 }] };
   const { container } = render(<StrictMode><LrcEditor onPreview={() => {}} /></StrictMode>);
