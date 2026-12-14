@@ -97,6 +97,7 @@ fn read_range<R: Read + Seek>(reader: &mut R, range: ByteRange) -> std::io::Resu
 #[serde(rename_all = "camelCase")]
 pub struct AudioStreamDescriptor {
     pub stream_url: String,
+    pub playback_url: String,
     pub content_type: String,
     pub file_bytes: u64,
     pub duration_seconds: u64,
@@ -438,6 +439,11 @@ impl AudioStreamState {
             }
         };
         let stream_url = format!("lyrical-audio://localhost/{token}");
+        let playback_url = if cfg!(target_os = "windows") {
+            format!("http://lyrical-audio.localhost/{token}")
+        } else {
+            stream_url.clone()
+        };
         registry.entries.insert(
             token,
             Arc::new(AudioStreamEntry {
@@ -453,6 +459,7 @@ impl AudioStreamState {
 
         Ok(AudioStreamDescriptor {
             stream_url,
+            playback_url,
             content_type,
             file_bytes,
             duration_seconds: info.duration_seconds,

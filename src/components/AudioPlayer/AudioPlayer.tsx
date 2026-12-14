@@ -325,6 +325,7 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
       try {
         const prepareOperation = invoke<{
           streamUrl: string;
+          playbackUrl: string;
           contentType: string;
           fileBytes: number;
           durationSeconds: number;
@@ -352,7 +353,7 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
         publishWaveformSummary(audioPath, summary);
         const ws = wsRef.current;
         if (!ws) return;
-        await ws.load(prepared.streamUrl, [summary.peaks], summary.duration);
+        await ws.load(prepared.playbackUrl, [summary.peaks], summary.duration);
         if (!isCurrentSelection()) return;
 
         void invoke<{ title: string; artist: string; album: string }>("read_audio_metadata", { path: audioPath })
