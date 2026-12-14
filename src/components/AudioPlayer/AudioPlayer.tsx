@@ -78,6 +78,13 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
     useLrcStore.getState().setIsPlaying(false);
     toast.error(useI18nStore.getState().t.toast.audioLoadFailed);
   }, []);
+  const handlePlayback = useCallback((ws: WaveSurfer, action: () => unknown) => {
+    try {
+      void Promise.resolve(action()).catch((error) => reportMediaError(ws, error));
+    } catch (error) {
+      reportMediaError(ws, error);
+    }
+  }, [reportMediaError]);
 
   // 자체 로컬 상태(currentTimeLocal 등)로 UI를 그리므로 스토어 currentTime은 구독하지 않음
   const { audioPath, setCurrentTime, setIsPlaying, setDuration, openAudio, setAudioPath } = useLrcStore(
@@ -227,10 +234,10 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
       const range = !inService() ? getLinePlaybackRange(doc.lines, loopLineId, ws.getDuration()) : null;
       if (range) {
         ws.seekTo(range.start / ws.getDuration());
-        void Promise.resolve().then(() => ws.play()).catch((error) => reportMediaError(ws, error));
+        handlePlayback(ws, () => ws.play());
       } else if (isLoopingRef.current && !inService()) {
         ws.seekTo(0);
-        void Promise.resolve().then(() => ws.play()).catch((error) => reportMediaError(ws, error));
+        handlePlayback(ws, () => ws.play());
       } else {
         setIsPlayingLocal(false);
         if (!inService()) setIsPlaying(false);
@@ -251,13 +258,13 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
       ws.destroy();
       clearWaveform();
     };
-  }, [setCurrentTime, audioPath, audioSelection, spotifyMode, deviceMode]);
+  }, [setCurrentTime, audioPath, audioSelection, spotifyMode, deviceMode, handlePlayback, reportMediaError]);
 
   useEffect(() => {
     audioControls.togglePlay = () => {
       if (!audioPath || !isAudioReady || isServiceMode || deviceMode) return;
       const ws = wsRef.current;
-      if (ws) void Promise.resolve().then(() => ws.playPause()).catch((error) => reportMediaError(ws, error));
+      if (ws) handlePlayback(ws, () => ws.playPause());
     };
     audioControls.pause = () => wsRef.current?.pause();
     audioControls.skip = (delta: number) => {
@@ -571,8 +578,8 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
 
   const togglePlay = useCallback(() => {
     const ws = wsRef.current;
-    if (ws && isAudioReady) void Promise.resolve().then(() => ws.playPause()).catch((error) => reportMediaError(ws, error));
-  }, [isAudioReady, reportMediaError]);
+    if (ws && isAudioReady) handlePlayback(ws, () => ws.playPause());
+  }, [isAudioReady, handlePlayback]);
 
   const skip = useCallback((delta: number) => {
     const ws = wsRef.current;
