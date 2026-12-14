@@ -69,6 +69,15 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
   const [viewMode, setViewMode] = useState<"waveform" | "bar">("waveform");
   const [showNoTrackAlert, setShowNoTrackAlert] = useState(false);
   const streamCleanupRef = useRef<Promise<void>>(Promise.resolve());
+  const mediaErrorRef = useRef(false);
+  const reportMediaError = useCallback((ws: WaveSurfer, error: unknown) => {
+    if (wsRef.current !== ws || mediaErrorRef.current || (error instanceof Error && error.name === "AbortError")) return;
+    mediaErrorRef.current = true;
+    setIsAudioReady(false);
+    setIsPlayingLocal(false);
+    useLrcStore.getState().setIsPlaying(false);
+    toast.error(useI18nStore.getState().t.toast.audioLoadFailed);
+  }, []);
 
   // 자체 로컬 상태(currentTimeLocal 등)로 UI를 그리므로 스토어 currentTime은 구독하지 않음
   const { audioPath, setCurrentTime, setIsPlaying, setDuration, openAudio, setAudioPath } = useLrcStore(
@@ -112,6 +121,7 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
     window.addEventListener("pointerup", endPointer);
     window.addEventListener("pointercancel", endPointer);
     window.addEventListener("blur", endPointer);
+    mediaErrorRef.current = false;
     const ws = WaveSurfer.create({
       container,
       waveColor: "#b8a8e8",
@@ -171,6 +181,9 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
       return (useServiceStore.getState().isLoggedIn && settings.spotifyMode) || settings.deviceMode;
     };
 
+    ws.on("error", (error) => {
+      if (!disposed) reportMediaError(ws, error);
+    });
     ws.on("ready", () => {
       if (disposed || wsRef.current !== ws) return;
       const d = ws.getDuration();
@@ -214,10 +227,10 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
       const range = !inService() ? getLinePlaybackRange(doc.lines, loopLineId, ws.getDuration()) : null;
       if (range) {
         ws.seekTo(range.start / ws.getDuration());
-        ws.play();
+        void ws.play().catch((error) => reportMediaError(ws, error));
       } else if (isLoopingRef.current && !inService()) {
         ws.seekTo(0);
-        ws.play();
+        void ws.play().catch((error) => reportMediaError(ws, error));
       } else {
         setIsPlayingLocal(false);
         if (!inService()) setIsPlaying(false);
@@ -243,7 +256,8 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
   useEffect(() => {
     audioControls.togglePlay = () => {
       if (!audioPath || !isAudioReady || isServiceMode || deviceMode) return;
-      wsRef.current?.playPause();
+      const ws = wsRef.current;
+      if (ws) void ws.playPause().catch((error) => reportMediaError(ws, error));
     };
     audioControls.pause = () => wsRef.current?.pause();
     audioControls.skip = (delta: number) => {
@@ -376,7 +390,7 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
         if (!isCurrentSelection()) return;
         clearWaveform();
         const messages = useI18nStore.getState().t.toast;
-        toast.error(String(error).includes("AUDIO_RESOURCE_LIMIT") ? messages.audioResourceLimit : messages.audioLoadFailed);
+        if (!mediaErrorRef.current) toast.error(String(error).includes("AUDIO_RESOURCE_LIMIT") ? messages.audioResourceLimit : messages.audioLoadFailed);
       }
     })();
 
@@ -555,7 +569,10 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
     };
   }, [showSpectrogram, audioPath, audioSelection, spotifyMode, deviceMode]);
 
-  const togglePlay = useCallback(() => wsRef.current?.playPause(), []);
+  const togglePlay = useCallback(() => {
+    const ws = wsRef.current;
+    if (ws && isAudioReady) void ws.playPause().catch((error) => reportMediaError(ws, error));
+  }, [isAudioReady, reportMediaError]);
 
   const skip = useCallback((delta: number) => {
     const ws = wsRef.current;
@@ -692,6 +709,7 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
       <TransportControls
         t={t}
         audioPath={audioPath}
+        isAudioReady={isAudioReady}
         isPlaying={isPlaying}
         togglePlay={togglePlay}
         skip={skip}

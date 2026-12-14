@@ -10,11 +10,12 @@ import {
 // 재생 컨트롤 한 줄: 정지(좌) · 스킵/재생(중앙) · 더보기(우, 반복·마커·스펙트로그램·배속).
 // "더보기" 팝오버 열림 상태와 바깥 클릭 감지는 이 컴포넌트가 자체 소유.
 export function TransportControls({
-  t, audioPath, isPlaying, togglePlay, skip, stopAndReset,
+  t, audioPath, isAudioReady, isPlaying, togglePlay, skip, stopAndReset,
   isLooping, onToggleLoop, showMarkers, onToggleMarkers, showSpectrogram, onToggleSpectrogram,
 }: {
   t: Translations;
   audioPath: string | null;
+  isAudioReady: boolean;
   isPlaying: boolean;
   togglePlay: () => void;
   skip: (delta: number) => void;
@@ -62,7 +63,7 @@ export function TransportControls({
         <CtrlBtn onClick={() => skip(-1)} title={t.tooltipSkipBack1}>
           <TriLeftIcon /><span aria-hidden="true" className="ls-transport-duration">1</span>
         </CtrlBtn>
-        <CtrlBtn onClick={togglePlay} disabled={!audioPath} title={t.tooltipPlayPause} accent>
+        <CtrlBtn onClick={togglePlay} disabled={!audioPath || !isAudioReady} title={t.tooltipPlayPause} accent>
           {isPlaying ? <PauseIcon /> : <PlayIcon />}
         </CtrlBtn>
         <CtrlBtn onClick={() => skip(1)} title={t.tooltipSkipFwd1}>

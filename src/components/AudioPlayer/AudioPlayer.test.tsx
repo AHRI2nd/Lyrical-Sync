@@ -140,6 +140,7 @@ function mockSuccessfulAudioStream() {
       streamNumber += 1;
       return Promise.resolve({
         streamUrl: `lyrical-audio://localhost/${String(streamNumber).padStart(64, "0")}`,
+        playbackUrl: `lyrical-audio://localhost/${String(streamNumber).padStart(64, "0")}`,
         contentType: "audio/mpeg",
         fileBytes: 12,
         durationSeconds: 0,
@@ -463,7 +464,7 @@ describe("AudioPlayer — local audio loading", () => {
       : command === "summarize_audio_stream"
         ? Promise.resolve(waveformSummaryBuffer()) as ReturnType<typeof invoke>
         : command === "prepare_audio_stream"
-          ? Promise.resolve({ streamUrl: `lyrical-audio://localhost/${"1".repeat(64)}`, contentType: "audio/mpeg", fileBytes: 1, durationSeconds: 1, sampleRate: 48_000, channels: 1 }) as ReturnType<typeof invoke>
+          ? Promise.resolve({ streamUrl: `lyrical-audio://localhost/${"1".repeat(64)}`, playbackUrl: `lyrical-audio://localhost/${"1".repeat(64)}`, contentType: "audio/mpeg", fileBytes: 1, durationSeconds: 1, sampleRate: 48_000, channels: 1 }) as ReturnType<typeof invoke>
           : Promise.resolve(undefined) as ReturnType<typeof invoke>);
     resetLrc([], null);
     useLrcStore.setState({ audioPath: "/music/valid.mp3" });
