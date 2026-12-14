@@ -227,10 +227,10 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
       const range = !inService() ? getLinePlaybackRange(doc.lines, loopLineId, ws.getDuration()) : null;
       if (range) {
         ws.seekTo(range.start / ws.getDuration());
-        void ws.play().catch((error) => reportMediaError(ws, error));
+        void Promise.resolve().then(() => ws.play()).catch((error) => reportMediaError(ws, error));
       } else if (isLoopingRef.current && !inService()) {
         ws.seekTo(0);
-        void ws.play().catch((error) => reportMediaError(ws, error));
+        void Promise.resolve().then(() => ws.play()).catch((error) => reportMediaError(ws, error));
       } else {
         setIsPlayingLocal(false);
         if (!inService()) setIsPlaying(false);
@@ -257,7 +257,7 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
     audioControls.togglePlay = () => {
       if (!audioPath || !isAudioReady || isServiceMode || deviceMode) return;
       const ws = wsRef.current;
-      if (ws) void ws.playPause().catch((error) => reportMediaError(ws, error));
+      if (ws) void Promise.resolve().then(() => ws.playPause()).catch((error) => reportMediaError(ws, error));
     };
     audioControls.pause = () => wsRef.current?.pause();
     audioControls.skip = (delta: number) => {
@@ -571,7 +571,7 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
 
   const togglePlay = useCallback(() => {
     const ws = wsRef.current;
-    if (ws && isAudioReady) void ws.playPause().catch((error) => reportMediaError(ws, error));
+    if (ws && isAudioReady) void Promise.resolve().then(() => ws.playPause()).catch((error) => reportMediaError(ws, error));
   }, [isAudioReady, reportMediaError]);
 
   const skip = useCallback((delta: number) => {
