@@ -12,6 +12,7 @@ function renderControls() {
     <TransportControls
       t={t}
       audioPath={null}
+      isAudioReady={false}
       isPlaying={false}
       togglePlay={() => {}}
       skip={() => {}}
