@@ -69,7 +69,7 @@ def run_test_binary(arguments, *, mt_executable=None, run=subprocess.run):
     return run([executable, *arguments[1:]], check=False).returncode
 
 
-def cargo_test_command():
+def cargo_test_command(arguments=()):
     runner = [sys.executable, str(Path(__file__).resolve()), '--run-test']
     runner_config = "target.'cfg(windows)'.runner=" + json.dumps(runner)
     return [
@@ -80,6 +80,7 @@ def cargo_test_command():
         '--manifest-path',
         str(ROOT / 'src-tauri' / 'Cargo.toml'),
         '--locked',
+        *arguments,
     ]
 
 
@@ -90,9 +91,9 @@ def main(arguments):
         except (FileNotFoundError, ValueError) as error:
             print(f'Windows test manifest runner: {error}', file=sys.stderr)
             return 127
-    if arguments == ['--cargo-test']:
-        return subprocess.run(cargo_test_command(), cwd=ROOT, check=False).returncode
-    print('Usage: windows_manifest_test_runner.py --cargo-test | --run-test <exe> [args...]', file=sys.stderr)
+    if arguments[:1] == ['--cargo-test']:
+        return subprocess.run(cargo_test_command(arguments[1:]), cwd=ROOT, check=False).returncode
+    print('Usage: windows_manifest_test_runner.py --cargo-test [cargo test args...] | --run-test <exe> [args...]', file=sys.stderr)
     return 2
 
 

@@ -56,6 +56,11 @@ class WindowsManifestTestRunnerTests(unittest.TestCase):
         self.assertTrue(any(arg.endswith(r'lyrical_sync_lib-test.exe;#1') for arg in calls[0][0]))
         self.assertEqual(calls[1][0], [r'C:\build\lyrical_sync_lib-test.exe', '--list', '--format', 'terse'])
 
+    def test_forwards_cargo_options_filter_and_harness_arguments(self):
+        runner = load_runner(self)
+        arguments = ['--offline', '--lib', 'audio_stream::tests', '--', '--nocapture']
+        self.assertEqual(runner.cargo_test_command(arguments)[-len(arguments):], arguments)
+
     def test_does_not_launch_test_binary_when_manifest_embedding_fails(self):
         runner = load_runner(self)
         calls = []
