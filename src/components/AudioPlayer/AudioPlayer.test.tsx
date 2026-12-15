@@ -412,6 +412,19 @@ describe("AudioPlayer — local audio loading", () => {
     expect(useToastStore.getState().toasts).toHaveLength(1);
   });
 
+  it("reports a rejected playback request once when a media error also arrives", async () => {
+    resetLrc([], null);
+    useLrcStore.getState().setAudioPath("/music/first.mp3");
+    render(<AudioPlayer />);
+    await waitFor(() => expect(loadSpy).toHaveBeenCalledTimes(1));
+    act(() => wsHandlers.ready());
+    playPauseSpy.mockImplementationOnce(() => Promise.reject(new Error("play rejected")) as never);
+    await act(async () => { audioControls.togglePlay(); await Promise.resolve(); });
+    act(() => wsHandlers.error(new Error("media failed")));
+    expect(useToastStore.getState().toasts).toHaveLength(1);
+    expect(useLrcStore.getState().isPlaying).toBe(false);
+  });
+
   it("clears local playback state when restoring a lyrics-only snapshot", async () => {
     resetLrc([], null);
     useLrcStore.setState({ audioPath: "/music/old.mp3" });
