@@ -398,6 +398,20 @@ describe("AudioPlayer — local audio loading", () => {
     await waitFor(() => expect(vi.mocked(invoke)).toHaveBeenCalledWith("revoke_audio_stream", { streamUrl }));
   });
 
+  it("reports one media error and allows a subsequent track to load", async () => {
+    resetLrc([], null);
+    useLrcStore.getState().setAudioPath("/music/first.mp3");
+    render(<AudioPlayer />);
+    await waitFor(() => expect(loadSpy).toHaveBeenCalledTimes(1));
+    act(() => { wsHandlers.ready(); wsHandlers.error(new Error("media failed")); wsHandlers.error(new Error("media failed")); });
+    expect(useToastStore.getState().toasts).toHaveLength(1);
+    expect(useLrcStore.getState().isPlaying).toBe(false);
+    act(() => useLrcStore.getState().setAudioPath("/music/second.mp3"));
+    await waitFor(() => expect(loadSpy).toHaveBeenCalledTimes(2));
+    act(() => wsHandlers.ready());
+    expect(useToastStore.getState().toasts).toHaveLength(1);
+  });
+
   it("clears local playback state when restoring a lyrics-only snapshot", async () => {
     resetLrc([], null);
     useLrcStore.setState({ audioPath: "/music/old.mp3" });
