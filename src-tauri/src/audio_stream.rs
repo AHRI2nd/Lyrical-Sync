@@ -928,6 +928,28 @@ mod tests {
     }
 
     #[test]
+    fn windows_http_range_uses_canonical_stream_lifetime() {
+        let state = AudioStreamState::default();
+        let bytes: Vec<u8> = (0..64).collect();
+        let descriptor = register_bytes(&state, &bytes);
+        let playback_url = descriptor.stream_url.replace(
+            "lyrical-audio://localhost/", "http://lyrical-audio.localhost/",
+        );
+        let request = tauri::http::Request::builder()
+            .method("GET")
+            .uri(&playback_url)
+            .header("Range", "bytes=0-31")
+            .body(Vec::new())
+            .unwrap();
+        let response = state.response("main", &request);
+        assert_eq!(response.status(), 206);
+        assert_eq!(response.body(), &bytes[..32]);
+        assert_eq!(response.headers()["content-range"], "bytes 0-31/64");
+        assert!(state.revoke_url(&descriptor.stream_url));
+        assert_eq!(state.response("main", &request).status(), 404);
+    }
+
+    #[test]
     fn maps_supported_file_extensions_to_media_types() {
         assert_eq!(
             content_type_for_path(std::path::Path::new("song.mp3")),

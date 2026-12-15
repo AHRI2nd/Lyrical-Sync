@@ -379,6 +379,25 @@ describe("AudioPlayer — local audio loading", () => {
     }));
   });
 
+  it("uses the Windows playback URL while retaining the canonical URL for summary and cleanup", async () => {
+    resetLrc([], null);
+    const token = "1".repeat(64);
+    const streamUrl = `lyrical-audio://localhost/${token}`;
+    const playbackUrl = `http://lyrical-audio.localhost/${token}`;
+    vi.mocked(invoke).mockImplementation((command: string) => {
+      if (command === "prepare_audio_stream") return Promise.resolve({ streamUrl, playbackUrl, contentType: "audio/mpeg", fileBytes: 12, durationSeconds: 1, sampleRate: 48_000, channels: 1 }) as ReturnType<typeof invoke>;
+      if (command === "summarize_audio_stream") return Promise.resolve(waveformSummaryBuffer()) as ReturnType<typeof invoke>;
+      if (command === "read_audio_metadata") return Promise.resolve({ title: "", artist: "", album: "" }) as ReturnType<typeof invoke>;
+      return Promise.resolve(undefined) as ReturnType<typeof invoke>;
+    });
+    useLrcStore.setState({ audioPath: "/music/windows.mp3" });
+    const view = render(<AudioPlayer />);
+    await waitFor(() => expect(loadSpy).toHaveBeenCalledWith(playbackUrl, expect.any(Array), expect.any(Number)));
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("summarize_audio_stream", expect.objectContaining({ streamUrl }));
+    view.unmount();
+    await waitFor(() => expect(vi.mocked(invoke)).toHaveBeenCalledWith("revoke_audio_stream", { streamUrl }));
+  });
+
   it("clears local playback state when restoring a lyrics-only snapshot", async () => {
     resetLrc([], null);
     useLrcStore.setState({ audioPath: "/music/old.mp3" });
