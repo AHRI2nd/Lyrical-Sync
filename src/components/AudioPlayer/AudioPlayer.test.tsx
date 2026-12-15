@@ -599,6 +599,39 @@ describe("AudioPlayer — loop-line boundary (audioprocess handler)", () => {
 
 describe('AudioPlayer — source ownership', () => {
   afterEach(cleanup);
+  it('releases a late prepared stream before loading the replacement', async () => {
+    let resolveFirst!: (value: unknown) => void;
+    const first = new Promise<unknown>((resolve) => { resolveFirst = resolve; });
+    const firstUrl = `lyrical-audio://localhost/${"1".repeat(64)}`;
+    const secondUrl = `lyrical-audio://localhost/${"2".repeat(64)}`;
+    let count = 0;
+    vi.mocked(invoke).mockReset();
+    loadSpy.mockClear();
+    vi.mocked(invoke).mockImplementation((command: string) => {
+      if (command === "prepare_audio_stream") {
+        count += 1;
+        if (count === 1) return first as ReturnType<typeof invoke>;
+        return Promise.resolve({ streamUrl: secondUrl, playbackUrl: secondUrl, durationSeconds: 1 }) as ReturnType<typeof invoke>;
+      }
+      if (command === "summarize_audio_stream") return Promise.resolve(waveformSummaryBuffer()) as ReturnType<typeof invoke>;
+      if (command === "read_audio_metadata") return Promise.resolve({ title: "", artist: "", album: "" }) as ReturnType<typeof invoke>;
+      return Promise.resolve(undefined) as ReturnType<typeof invoke>;
+    });
+    useSettingsStore.setState({ spotifyMode: false, deviceMode: false });
+    resetLrc([], null);
+    useLrcStore.getState().setAudioPath('/first.mp3');
+    render(<AudioPlayer />);
+    await waitFor(() => expect(count).toBe(1));
+    act(() => useLrcStore.getState().setAudioPath('/second.mp3'));
+    await act(async () => { resolveFirst({ streamUrl: firstUrl, playbackUrl: firstUrl }); await first; });
+    await waitFor(() => expect(loadSpy).toHaveBeenCalledWith(secondUrl, expect.any(Array), expect.any(Number)));
+    expect(loadSpy).not.toHaveBeenCalledWith(firstUrl, expect.anything(), expect.anything());
+    const calls = vi.mocked(invoke).mock.calls;
+    const revoked = calls.findIndex(([command, args]) => command === "revoke_audio_stream" && (args as { streamUrl?: string })?.streamUrl === firstUrl);
+    const secondPrepare = calls.findIndex(([command], index) => command === "prepare_audio_stream" && calls.slice(0, index).some(([earlier]) => earlier === "prepare_audio_stream"));
+    expect(revoked).toBeGreaterThanOrEqual(0);
+    expect(revoked).toBeLessThan(secondPrepare);
+  });
   it('reloads a reselected path and ignores events from the replaced engine', async () => {
     vi.mocked(invoke).mockReset(); mockSuccessfulAudioStream();
     loadSpy.mockClear();
