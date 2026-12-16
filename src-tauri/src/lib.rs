@@ -238,9 +238,20 @@ async fn write_lrc_file_if_unchanged_impl(
 }
 
 #[tauri::command]
+async fn initialize_audio_stream_session(
+    session_id: String,
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, audio_stream::AudioStreamState>,
+) -> Result<(), String> {
+    if window.label() != "main" { return Err("Audio streaming is restricted to the main window".into()); }
+    state.initialize_webview_session(session_id).await
+}
+
+#[tauri::command]
 async fn prepare_audio_stream(
     path: String,
     run_id: String,
+    session_id: String,
     window: tauri::WebviewWindow,
     state: tauri::State<'_, audio_stream::AudioStreamState>,
 ) -> Result<audio_stream::AudioStreamDescriptor, String> {
@@ -256,7 +267,7 @@ async fn prepare_audio_stream(
         .unwrap_or_default()
         .to_ascii_lowercase();
     let stream_state = state.inner().clone();
-    let preparation = stream_state.begin_preparation(run_id)?;
+    let preparation = stream_state.begin_preparation_for_session(run_id, &session_id)?;
     let snapshot_permit = stream_state
         .try_acquire_snapshot()
         .ok_or("Audio snapshot capacity is full")?;
@@ -319,6 +330,7 @@ async fn cancel_audio_stream_preparation(
 async fn summarize_audio_stream(
     stream_url: String,
     run_id: String,
+    session_id: String,
     window: tauri::WebviewWindow,
     state: tauri::State<'_, audio_stream::AudioStreamState>,
 ) -> Result<tauri::ipc::Response, String> {
@@ -326,7 +338,7 @@ async fn summarize_audio_stream(
         return Err("Audio streaming is restricted to the main window".into());
     }
     let stream_state = state.inner().clone();
-    let preparation = stream_state.begin_preparation(run_id)?;
+    let preparation = stream_state.begin_preparation_for_session(run_id, &session_id)?;
     let worker_state = stream_state.clone();
     let cleanup_url = stream_url.clone();
     let result = tokio::task::spawn_blocking(move || {
@@ -827,6 +839,7 @@ pub fn run() {
             write_lrc_file,
             write_lrc_file_if_unchanged,
             batch_output::write_batch_output,
+            initialize_audio_stream_session,
             prepare_audio_stream,
             cancel_audio_stream_preparation,
             summarize_audio_stream,

@@ -1,0 +1,6 @@
+{
+  "$schema": "../../gen/schemas/desktop-schema.json",
+  "identifier": "app-command:initialize-audio-stream-session",
+  "description": "Initialize audio ownership for the current webview",
+  "allow": [{ "command": "initialize_audio_stream_session" }]
+}

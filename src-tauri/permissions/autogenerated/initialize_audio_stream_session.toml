@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-initialize-audio-stream-session"
+description = "Enables the initialize_audio_stream_session command without any pre-configured scope."
+commands.allow = ["initialize_audio_stream_session"]
+
+[[permission]]
+identifier = "deny-initialize-audio-stream-session"
+description = "Denies the initialize_audio_stream_session command without any pre-configured scope."
+commands.deny = ["initialize_audio_stream_session"]

@@ -145,6 +145,8 @@ struct PreparationInner {
     active: Option<(String, Arc<AtomicBool>)>,
     pending_cancellations: std::collections::VecDeque<String>,
     shutting_down: bool,
+    webview_session: Option<String>,
+    session_ready: bool,
 }
 
 #[derive(Default)]
@@ -161,6 +163,7 @@ pub struct AudioStreamState {
     preparations: Arc<PreparationState>,
     read_permits: Arc<tokio::sync::Semaphore>,
     snapshot_permits: Arc<tokio::sync::Semaphore>,
+    session_initialization: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl Default for AudioStreamState {
@@ -171,6 +174,7 @@ impl Default for AudioStreamState {
             preparations: Arc::default(),
             read_permits: Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_AUDIO_READS)),
             snapshot_permits: Arc::new(tokio::sync::Semaphore::new(MAX_AUDIO_SNAPSHOTS)),
+            session_initialization: Arc::default(),
         }
     }
 }
@@ -216,7 +220,16 @@ impl AudioStreamState {
         empty_response(tauri::http::StatusCode::SERVICE_UNAVAILABLE, None, None)
     }
 
+    #[cfg(test)]
     pub fn begin_preparation(&self, id: String) -> Result<AudioPreparationRun, String> {
+        self.begin_preparation_inner(id, None)
+    }
+
+    pub fn begin_preparation_for_session(&self, id: String, session: &str) -> Result<AudioPreparationRun, String> {
+        self.begin_preparation_inner(id, Some(session))
+    }
+
+    fn begin_preparation_inner(&self, id: String, session: Option<&str>) -> Result<AudioPreparationRun, String> {
         if id.is_empty()
             || id.len() > 64
             || !id
@@ -233,6 +246,11 @@ impl AudioStreamState {
         if inner.shutting_down {
             return Err("Audio streaming is shutting down".into());
         }
+        if let Some(session) = session {
+            if !inner.session_ready || inner.webview_session.as_deref() != Some(session) {
+                return Err("Audio webview session is no longer active".into());
+            }
+        }
         if inner.active.is_some() {
             return Err("Audio preparation is still running or cancelling".into());
         }
@@ -248,6 +266,47 @@ impl AudioStreamState {
             id,
             cancel,
         })
+    }
+
+    pub async fn initialize_webview_session(&self, session: String) -> Result<(), String> {
+        if session.is_empty() || session.len() > 64 || !session.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-') {
+            return Err("Invalid audio webview session".into());
+        }
+        let _initialization = self.session_initialization.lock().await;
+        {
+            let mut inner = self.preparations.inner.lock().unwrap_or_else(|e| e.into_inner());
+            if inner.shutting_down { return Err("Audio streaming is shutting down".into()); }
+            if inner.session_ready && inner.webview_session.as_deref() == Some(&session) { return Ok(()); }
+            inner.webview_session = Some(session.clone());
+            inner.session_ready = false;
+            inner.pending_cancellations.clear();
+            if let Some((_, cancel)) = &inner.active { cancel.store(true, Ordering::Release); }
+        }
+        let wait_for_cleanup = async {
+            loop {
+                let notified = self.preparations.completed.notified();
+                tokio::pin!(notified);
+                notified.as_mut().enable();
+                if self.preparations.inner.lock().unwrap_or_else(|e| e.into_inner()).active.is_none() { break; }
+                notified.await;
+            }
+            let entries = {
+                let mut registry = self.registry.lock().unwrap_or_else(|e| e.into_inner());
+                if registry.shutting_down { return Err("Audio streaming is shutting down".to_string()); }
+                let entries = std::mem::take(&mut registry.entries);
+                for entry in entries.values() { entry.revoked.store(true, Ordering::Release); }
+                entries
+            };
+            drop(entries);
+            let permit = self.snapshot_permits.clone().acquire_owned().await.map_err(|_| "Audio snapshot pool is closed".to_string())?;
+            drop(permit);
+            Ok::<(), String>(())
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(10), wait_for_cleanup).await.map_err(|_| "Audio session cleanup timed out".to_string())??;
+        let mut inner = self.preparations.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if inner.shutting_down { return Err("Audio streaming is shutting down".into()); }
+        inner.session_ready = true;
+        Ok(())
     }
 
     pub fn cancel_preparation(&self, id: &str) {
@@ -1133,6 +1192,60 @@ mod tests {
         stream_worker.join().unwrap();
         shutdown_worker.join().unwrap();
         assert!(!snapshot_path.exists());
+    }
+
+    #[tokio::test]
+    async fn reinitializing_same_webview_session_keeps_live_stream() {
+        let state = AudioStreamState::default();
+        state.initialize_webview_session("session-a".into()).await.unwrap();
+        let stream = register_bytes(&state, b"audio");
+        state.initialize_webview_session("session-a".into()).await.unwrap();
+        assert!(state.with_snapshot(&stream.stream_url, |_, _, _| Ok(())).is_ok());
+        assert!(state.try_acquire_snapshot().is_none());
+    }
+
+    #[tokio::test]
+    async fn new_webview_session_waits_for_old_response_owner() {
+        let state = AudioStreamState::default();
+        state.initialize_webview_session("session-a".into()).await.unwrap();
+        let old = register_bytes(&state, b"audio");
+        let held = state.registry.lock().unwrap().entries.get(token_from_url(&old.stream_url).unwrap()).unwrap().clone();
+        let cloned = state.clone();
+        let task = tokio::spawn(async move { cloned.initialize_webview_session("session-b".into()).await });
+        tokio::task::yield_now().await;
+        assert!(!task.is_finished());
+        assert!(state.begin_preparation_for_session("old-run".into(), "session-a").is_err());
+        assert!(state.begin_preparation_for_session("new-run".into(), "session-b").is_err());
+        drop(held);
+        tokio::time::timeout(std::time::Duration::from_secs(1), task).await.unwrap().unwrap().unwrap();
+        assert!(state.begin_preparation_for_session("new-run".into(), "session-b").is_ok());
+    }
+
+    #[tokio::test]
+    async fn new_webview_session_cancels_and_waits_for_active_work() {
+        let state = AudioStreamState::default();
+        state.initialize_webview_session("session-a".into()).await.unwrap();
+        let old_run = state.begin_preparation_for_session("old-run".into(), "session-a").unwrap();
+        let cloned = state.clone();
+        let task = tokio::spawn(async move { cloned.initialize_webview_session("session-b".into()).await });
+        tokio::task::yield_now().await;
+        assert!(old_run.is_cancelled());
+        assert!(!task.is_finished());
+        drop(old_run);
+        tokio::time::timeout(std::time::Duration::from_secs(1), task).await.unwrap().unwrap().unwrap();
+        assert!(state.begin_preparation_for_session("new-run".into(), "session-b").is_ok());
+    }
+
+    #[tokio::test]
+    async fn new_webview_session_revokes_stale_streams_and_rejects_old_runs() {
+        let state = AudioStreamState::default();
+        state.initialize_webview_session("session-a".into()).await.unwrap();
+        let old = register_bytes(&state, b"audio");
+        state.initialize_webview_session("session-b".into()).await.unwrap();
+        assert!(state.try_acquire_snapshot().is_some());
+        assert!(!state.revoke_url(&old.stream_url));
+        assert!(state.begin_preparation_for_session("old-run".into(), "session-a").is_err());
+        assert!(state.begin_preparation_for_session("new-run".into(), "session-b").is_ok());
     }
 
     #[test]

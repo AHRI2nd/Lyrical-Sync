@@ -14,6 +14,7 @@ fn main() {
         "clear_recent_file_grants",
         "write_lrc_file",
         "write_lrc_file_if_unchanged",
+        "initialize_audio_stream_session",
         "prepare_audio_stream",
         "cancel_audio_stream_preparation",
         "summarize_audio_stream",

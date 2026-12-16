@@ -27,7 +27,15 @@ import { SpeedControl } from "./SpeedControl";
 const YouTubeModal = lazy(() => import("./YouTubeModal").then((m) => ({ default: m.YouTubeModal })));
 import { VolumeIcon, ZoomIcon, FileGlyph, YouTubeGlyph, YouTubeLinkIcon } from "./icons";
 
-let nextAudioStreamRun = 0;
+const audioSessionId = crypto.randomUUID();
+let audioSessionInitialization: Promise<void> | undefined;
+function initializeAudioSession(): Promise<void> {
+  if (!audioSessionInitialization) {
+    audioSessionInitialization = invoke<void>("initialize_audio_stream_session", { sessionId: audioSessionId })
+      .catch((error) => { audioSessionInitialization = undefined; throw error; });
+  }
+  return audioSessionInitialization;
+}
 
 const SPEED_STEPS = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
@@ -335,7 +343,7 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
     let cancelled = false;
     let nativeOperation: Promise<unknown> | null = null;
     let streamUrl: string | null = null;
-    const runId = `audio-stream-${++nextAudioStreamRun}`;
+    const runId = `audio-${crypto.randomUUID()}`;
     const previousCleanup = streamCleanupRef.current;
     const ownerDocumentSession = useLrcStore.getState()._documentSession;
 
@@ -360,6 +368,8 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
       if (!isCurrentSelection() || !wsRef.current) return;
       beginWaveformPreparation(audioPath);
       try {
+        await initializeAudioSession();
+        if (!isCurrentSelection() || !wsRef.current) return;
         const prepareOperation = invoke<{
           streamUrl: string;
           playbackUrl: string;
@@ -368,7 +378,7 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
           durationSeconds: number;
           sampleRate: number;
           channels: number;
-        }>("prepare_audio_stream", { path: audioPath, runId }).then((prepared) => {
+        }>("prepare_audio_stream", { path: audioPath, runId, sessionId: audioSessionId }).then((prepared) => {
           streamUrl = prepared.streamUrl;
           return prepared;
         });
@@ -380,6 +390,7 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
         const summaryOperation = invoke<ArrayBuffer>("summarize_audio_stream", {
           streamUrl: prepared.streamUrl,
           runId,
+          sessionId: audioSessionId,
         });
         nativeOperation = summaryOperation;
         const summaryBytes = await summaryOperation;

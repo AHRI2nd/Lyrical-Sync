@@ -14,6 +14,7 @@
     "allow-clear-recent-file-grants",
     "allow-write-lrc-file",
     "allow-write-lrc-file-if-unchanged",
+    "allow-initialize-audio-stream-session",
     "allow-prepare-audio-stream",
     "allow-cancel-audio-stream-preparation",
     "allow-summarize-audio-stream",
