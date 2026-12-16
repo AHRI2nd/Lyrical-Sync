@@ -186,6 +186,23 @@ describe("AudioPlayer — local audio loading", () => {
     }
   });
 
+  it("refreshes media duration during playback even without a durationchange event", async () => {
+    resetLrc([], null);
+    const duration = vi.spyOn(wsMock, "getDuration").mockReturnValue(2);
+    try {
+      render(<AudioPlayer />);
+      act(() => useLrcStore.setState({ audioPath: "/music/duration.flac" }));
+      await waitFor(() => expect(loadSpy).toHaveBeenCalled());
+      act(() => wsHandlers.ready());
+      duration.mockReturnValue(2.048);
+      act(() => wsHandlers.audioprocess(2.048));
+      expect(useLrcStore.getState().duration).toBe(2.048);
+      expect(useLrcStore.getState().currentTime).toBe(2.048);
+    } finally {
+      duration.mockRestore();
+    }
+  });
+
   it("gives local volume and waveform zoom sliders localized accessible names", () => {
     const t = useI18nStore.getState().t;
     render(<AudioPlayer />);

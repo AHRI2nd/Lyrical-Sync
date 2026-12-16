@@ -189,11 +189,13 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
     };
 
     let mediaReady = false;
+    let lastMediaDuration = 0;
     const media = ws.getMediaElement();
     const syncMediaDuration = () => {
       if (disposed || wsRef.current !== ws || !mediaReady) return;
       const nextDuration = ws.getDuration();
-      if (!Number.isFinite(nextDuration) || nextDuration <= 0) return;
+      if (!Number.isFinite(nextDuration) || nextDuration <= 0 || nextDuration === lastMediaDuration) return;
+      lastMediaDuration = nextDuration;
       setDurationLocal(nextDuration);
       if (!inService()) setDuration(nextDuration);
     };
@@ -214,6 +216,7 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
     });
     ws.on("audioprocess", (t) => {
       if (disposed || wsRef.current !== ws) return;
+      syncMediaDuration();
       if (!pointerActive && Date.now() >= manualScrollUntil) keepPlayheadAtLeadingQuarter(t);
       setCurrentTimeLocal(t);
       if (!inService()) setCurrentTime(t);
@@ -223,6 +226,7 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
     });
     ws.on("seeking", (t) => {
       if (disposed || wsRef.current !== ws) return;
+      syncMediaDuration();
       manualScrollUntil = 0;
       requestAnimationFrame(() => {
         if (!disposed && wsRef.current === ws) keepPlayheadAtLeadingQuarter(t);
@@ -240,6 +244,7 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
       if (disposed || wsRef.current !== ws) return; setIsPlayingLocal(false); if (!inService()) setIsPlaying(false); });
     ws.on("finish", () => {
       if (disposed || wsRef.current !== ws) return;
+      syncMediaDuration();
       const { loopLineId, doc } = useLrcStore.getState();
       const range = !inService() ? getLinePlaybackRange(doc.lines, loopLineId, ws.getDuration()) : null;
       if (range) {
