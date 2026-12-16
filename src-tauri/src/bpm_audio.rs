@@ -1,6 +1,6 @@
 use opus_pure::{OggOpusReader, OggPacket, OpusMSDecoder, Trim, MAX_PACKET_SAMPLES};
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Seek, SeekFrom};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -155,7 +155,7 @@ pub fn decode_prefix(path: &Path, cancel: &AtomicBool) -> Result<Vec<f32>, Strin
         .unwrap_or("")
         .to_ascii_lowercase();
     if matches!(extension.as_str(), "ogg" | "opus") {
-        let is_opus = is_opus_ogg(&mut file)?;
+        let is_opus = crate::audio_resource::is_opus_ogg(&mut file)?;
         file.seek(SeekFrom::Start(0))
             .map_err(|error| error.to_string())?;
         if is_opus {
@@ -214,41 +214,6 @@ fn add_interleaved(
         }
     }
     Ok(false)
-}
-
-fn is_opus_ogg(file: &mut File) -> Result<bool, String> {
-    file.seek(SeekFrom::Start(0))
-        .map_err(|error| error.to_string())?;
-    let mut header = [0_u8; 27];
-    if file.read_exact(&mut header).is_err() || &header[..4] != b"OggS" || header[4] != 0 {
-        return Ok(false);
-    }
-    let segment_count = usize::from(header[26]);
-    let mut lacing = vec![0_u8; segment_count];
-    if file.read_exact(&mut lacing).is_err() {
-        return Ok(false);
-    }
-    let Some(first_packet_len) = lacing
-        .iter()
-        .try_fold((0_usize, false), |(total, ended), value| {
-            if ended {
-                return Some((total, true));
-            }
-            let next = total.checked_add(usize::from(*value))?;
-            Some((next, *value < 255))
-        })
-        .and_then(|(length, ended)| ended.then_some(length))
-    else {
-        return Ok(false);
-    };
-    if first_packet_len < 8 {
-        return Ok(false);
-    }
-    let mut signature = [0_u8; 8];
-    if file.read_exact(&mut signature).is_err() {
-        return Ok(false);
-    }
-    Ok(&signature == b"OpusHead")
 }
 
 fn decode_opus(file: File, cancel: &AtomicBool) -> Result<Vec<f32>, String> {

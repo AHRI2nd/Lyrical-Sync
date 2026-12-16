@@ -1,4 +1,4 @@
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Seek, SeekFrom};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(crate) const WAVEFORM_BLOCK_FRAMES: u32 = 256;
@@ -283,7 +283,7 @@ pub(crate) fn decode_audio_file(
 ) -> Result<WaveformSummary, String> {
     check_cancelled(cancel)?;
     let mut file = file;
-    if matches!(extension, "ogg" | "opus") && is_opus_ogg(&mut file)? {
+    if matches!(extension, "ogg" | "opus") && crate::audio_resource::is_opus_ogg(&mut file)? {
         file.seek(SeekFrom::Start(0))
             .map_err(|error| error.to_string())?;
         return decode_opus(file, cancel);
@@ -299,39 +299,6 @@ fn check_cancelled(cancel: &AtomicBool) -> Result<(), String> {
     } else {
         Ok(())
     }
-}
-
-fn is_opus_ogg(file: &mut std::fs::File) -> Result<bool, String> {
-    file.seek(SeekFrom::Start(0))
-        .map_err(|error| error.to_string())?;
-    let mut header = [0_u8; 27];
-    if file.read_exact(&mut header).is_err() || &header[..4] != b"OggS" || header[4] != 0 {
-        return Ok(false);
-    }
-    let mut lacing = vec![0; usize::from(header[26])];
-    if file.read_exact(&mut lacing).is_err() {
-        return Ok(false);
-    }
-    let Some(length) = lacing
-        .iter()
-        .try_fold((0_usize, false), |(total, done), segment| {
-            if done {
-                return Some((total, true));
-            }
-            Some((total.checked_add(usize::from(*segment))?, *segment < 255))
-        })
-        .and_then(|(length, done)| done.then_some(length))
-    else {
-        return Ok(false);
-    };
-    if length < 8 {
-        return Ok(false);
-    }
-    let mut signature = [0; 8];
-    if file.read_exact(&mut signature).is_err() {
-        return Ok(false);
-    }
-    Ok(&signature == b"OpusHead")
 }
 
 fn decode_opus(file: std::fs::File, cancel: &AtomicBool) -> Result<WaveformSummary, String> {

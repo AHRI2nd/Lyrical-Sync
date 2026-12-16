@@ -600,6 +600,39 @@ pub(crate) fn inspect_audio_file_handle(file: &mut std::fs::File) -> Result<Audi
     inspect_audio_file_handle_with_check(file, || Ok(()))
 }
 
+pub(crate) fn is_opus_ogg(file: &mut std::fs::File) -> Result<bool, String> {
+    file.seek(SeekFrom::Start(0))
+        .map_err(|error| error.to_string())?;
+    let mut header = [0_u8; 27];
+    if file.read_exact(&mut header).is_err() || &header[..4] != b"OggS" || header[4] != 0 {
+        return Ok(false);
+    }
+    let mut lacing = vec![0; usize::from(header[26])];
+    if file.read_exact(&mut lacing).is_err() {
+        return Ok(false);
+    }
+    let Some(length) = lacing
+        .iter()
+        .try_fold((0_usize, false), |(total, done), segment| {
+            if done {
+                return Some((total, true));
+            }
+            Some((total.checked_add(usize::from(*segment))?, *segment < 255))
+        })
+        .and_then(|(length, done)| done.then_some(length))
+    else {
+        return Ok(false);
+    };
+    if length < 8 {
+        return Ok(false);
+    }
+    let mut signature = [0; 8];
+    if file.read_exact(&mut signature).is_err() {
+        return Ok(false);
+    }
+    Ok(&signature == b"OpusHead")
+}
+
 pub(crate) fn inspect_audio_file_handle_with_check(
     file: &mut std::fs::File,
     mut check_cancelled: impl FnMut() -> Result<(), String>,
@@ -621,11 +654,17 @@ pub(crate) fn inspect_audio_file_handle_with_check(
     check_cancelled()?;
     file.seek(SeekFrom::Start(0))
         .map_err(|error| error.to_string())?;
+    let is_opus = is_opus_ogg(file)?;
+    file.seek(SeekFrom::Start(0))
+        .map_err(|error| error.to_string())?;
     let tagged = lofty::read_from(file).map_err(|error| error.to_string())?;
     let properties = tagged.properties();
-    let sample_rate = properties
-        .sample_rate()
-        .ok_or_else(|| "AUDIO_METADATA_UNAVAILABLE".to_string())?;
+    // OpusHead records the encoder input rate, not the decoded output rate.
+    let sample_rate = if is_opus {
+        48_000
+    } else {
+        properties.sample_rate().ok_or_else(|| "AUDIO_METADATA_UNAVAILABLE".to_string())?
+    };
     let channels = properties
         .channels()
         .ok_or_else(|| "AUDIO_METADATA_UNAVAILABLE".to_string())?;
@@ -668,6 +707,34 @@ fn read_bounded_audio_file_with_hook(
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn opus_input_rate_is_not_used_as_decode_rate() {
+        use std::io::Write;
+        use std::sync::atomic::AtomicBool;
+        let original = include_bytes!("../test-fixtures/audio-prefix/prefix.opus");
+        for input_rate in [0_u32, 8_000, 16_000, 24_000, 48_000, 96_000, 384_000] {
+            let mut bytes = original.to_vec();
+            let pos = bytes.windows(8).position(|w| w == b"OpusHead").unwrap();
+            bytes[pos + 12..pos + 16].copy_from_slice(&input_rate.to_le_bytes());
+            let page_len = 27 + bytes[26] as usize + bytes[27..27 + bytes[26] as usize].iter().map(|&v| v as usize).sum::<usize>();
+            bytes[22..26].fill(0);
+            let mut crc = 0_u32;
+            for &byte in &bytes[..page_len] {
+                crc ^= u32::from(byte) << 24;
+                for _ in 0..8 { crc = if crc & 0x8000_0000 != 0 { (crc << 1) ^ 0x04c1_1db7 } else { crc << 1 }; }
+            }
+            bytes[22..26].copy_from_slice(&crc.to_le_bytes());
+            let mut file = tempfile::Builder::new().suffix(".opus").tempfile().unwrap();
+            file.write_all(&bytes).unwrap();
+            let info = inspect_audio_file(file.path()).unwrap_or_else(|e| panic!("input rate {input_rate}: {e}"));
+            assert_eq!(info.sample_rate, 48_000, "input rate {input_rate}");
+            let summary = crate::audio_waveform::decode_audio_file(std::fs::File::open(file.path()).unwrap(), "opus", &AtomicBool::new(false)).unwrap();
+            assert_eq!(summary.sample_rate, info.sample_rate);
+            assert_eq!(summary.channels, info.channels);
+            assert!(!crate::bpm_audio::decode_prefix(file.path(), &AtomicBool::new(false)).unwrap().is_empty());
+        }
+    }
 
     #[test]
     fn estimates_pcm_memory_from_synthetic_audio_metadata() {
