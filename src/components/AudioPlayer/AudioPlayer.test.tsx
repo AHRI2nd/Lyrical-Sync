@@ -17,7 +17,7 @@ if (typeof globalThis.localStorage === "undefined") {
 // wavesurfer.js는 실제 오디오/캔버스 렌더링이 필요해 jsdom에서 그대로 쓸 수 없음 —
 // audioprocess 핸들러(줄 반복 경계 로직)만 검증할 수 있게, on()으로 등록되는 콜백을
 // 캡처하고 getDuration/seekTo를 스파이할 수 있는 최소 mock으로 대체.
-const { wsHandlers, wsMock, regionsMock, waveSurferCreate, setWaveformViewportWidth, setWaveformCurrentTime } = vi.hoisted(() => {
+const { wsHandlers, wsMock, wsMedia, regionsMock, waveSurferCreate, setWaveformViewportWidth, setWaveformCurrentTime } = vi.hoisted(() => {
   const handlers: Record<string, (...args: unknown[]) => void> = {};
   let waveformViewportWidth = 400;
   let waveformCurrentTime = 0;
@@ -37,7 +37,9 @@ const { wsHandlers, wsMock, regionsMock, waveSurferCreate, setWaveformViewportWi
     entries.push(region);
     return region;
   } };
+  const media = document.createElement("audio");
   const mock = {
+    getMediaElement: () => media,
     getWrapper: () => wrapper,
     getWidth: () => waveformViewportWidth,
     setScroll: vi.fn(),
@@ -62,6 +64,7 @@ const { wsHandlers, wsMock, regionsMock, waveSurferCreate, setWaveformViewportWi
   return {
     wsHandlers: handlers,
     wsMock: mock,
+    wsMedia: media,
     regionsMock: regions,
     waveSurferCreate: create,
     setWaveformViewportWidth: (width: number) => { waveformViewportWidth = width; },
@@ -155,6 +158,34 @@ function mockSuccessfulAudioStream() {
 }
 
 describe("AudioPlayer — local audio loading", () => {
+  it("updates the local duration when the media reports a later finite duration", async () => {
+    resetLrc([], null);
+    const duration = vi.spyOn(wsMock, "getDuration").mockReturnValue(2);
+    try {
+      const view = render(<AudioPlayer />);
+      act(() => useLrcStore.setState({ audioPath: "/music/duration.flac" }));
+      await waitFor(() => expect(loadSpy).toHaveBeenCalled());
+      useLrcStore.setState({ duration: 0 });
+      act(() => wsMedia.dispatchEvent(new Event("durationchange")));
+      expect(useLrcStore.getState().duration).toBe(0);
+      act(() => wsHandlers.ready());
+      expect(useLrcStore.getState().duration).toBe(2);
+      duration.mockReturnValue(2.048);
+      act(() => wsMedia.dispatchEvent(new Event("durationchange")));
+      expect(useLrcStore.getState().duration).toBe(2.048);
+      expect(screen.getByText("0:00:02.048")).toBeTruthy();
+      duration.mockReturnValue(Infinity);
+      act(() => wsMedia.dispatchEvent(new Event("durationchange")));
+      expect(useLrcStore.getState().duration).toBe(2.048);
+      view.unmount();
+      duration.mockReturnValue(9);
+      act(() => wsMedia.dispatchEvent(new Event("durationchange")));
+      expect(useLrcStore.getState().duration).toBe(2.048);
+    } finally {
+      duration.mockRestore();
+    }
+  });
+
   it("gives local volume and waveform zoom sliders localized accessible names", () => {
     const t = useI18nStore.getState().t;
     render(<AudioPlayer />);

@@ -188,14 +188,24 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
       return (useServiceStore.getState().isLoggedIn && settings.spotifyMode) || settings.deviceMode;
     };
 
+    let mediaReady = false;
+    const media = ws.getMediaElement();
+    const syncMediaDuration = () => {
+      if (disposed || wsRef.current !== ws || !mediaReady) return;
+      const nextDuration = ws.getDuration();
+      if (!Number.isFinite(nextDuration) || nextDuration <= 0) return;
+      setDurationLocal(nextDuration);
+      if (!inService()) setDuration(nextDuration);
+    };
+    media.addEventListener("durationchange", syncMediaDuration);
+
     ws.on("error", (error) => {
       if (!disposed) reportMediaError(ws, error);
     });
     ws.on("ready", () => {
       if (disposed || wsRef.current !== ws) return;
-      const d = ws.getDuration();
-      setDurationLocal(d);
-      if (!inService()) setDuration(d);
+      mediaReady = true;
+      syncMediaDuration();
       setIsAudioReady(true);
       // 새 오디오 로드 시 미디어 엘리먼트가 배속을 1.0으로 초기화하므로 재적용
       if (playbackRateRef.current !== 1.0) {
@@ -247,6 +257,7 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
     wsRef.current = ws;
     return () => {
       disposed = true;
+      media.removeEventListener("durationchange", syncMediaDuration);
       container.removeEventListener("wheel", deferFollow);
       container.removeEventListener("touchmove", deferFollow);
       container.removeEventListener("pointerdown", beginPointer);
