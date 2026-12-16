@@ -146,6 +146,7 @@ struct PreparationInner {
     pending_cancellations: std::collections::VecDeque<String>,
     shutting_down: bool,
     webview_session: Option<String>,
+    retired_sessions: std::collections::VecDeque<String>,
     session_ready: bool,
 }
 
@@ -277,6 +278,15 @@ impl AudioStreamState {
             let mut inner = self.preparations.inner.lock().unwrap_or_else(|e| e.into_inner());
             if inner.shutting_down { return Err("Audio streaming is shutting down".into()); }
             if inner.session_ready && inner.webview_session.as_deref() == Some(&session) { return Ok(()); }
+            if inner.retired_sessions.iter().any(|old| old == &session) {
+                return Err("Audio webview session is no longer active".into());
+            }
+            if inner.webview_session.as_deref() != Some(&session) {
+                if let Some(previous) = inner.webview_session.take() {
+                    if inner.retired_sessions.len() == 64 { inner.retired_sessions.pop_front(); }
+                    inner.retired_sessions.push_back(previous);
+                }
+            }
             inner.webview_session = Some(session.clone());
             inner.session_ready = false;
             inner.pending_cancellations.clear();
@@ -1245,6 +1255,7 @@ mod tests {
         assert!(state.try_acquire_snapshot().is_some());
         assert!(!state.revoke_url(&old.stream_url));
         assert!(state.begin_preparation_for_session("old-run".into(), "session-a").is_err());
+        assert!(state.initialize_webview_session("session-a".into()).await.is_err());
         assert!(state.begin_preparation_for_session("new-run".into(), "session-b").is_ok());
     }
 
