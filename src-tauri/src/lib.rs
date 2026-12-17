@@ -8,6 +8,7 @@ mod alignment_process;
 mod arm_ai;
 mod atomic_write;
 mod audio_aiff;
+mod audio_flac;
 mod audio_resource;
 mod audio_stream;
 mod audio_waveform;
@@ -295,9 +296,27 @@ async fn prepare_audio_stream(
             content_type = "audio/wav".into();
             (output, info)
         } else {
-            audio_resource::stage_bounded_audio_file_with_check(&path, || {
+            let (mut staged, info) = audio_resource::stage_bounded_audio_file_with_check(&path, || {
                 preparation.check_cancelled()
-            })?
+            })?;
+            let needs_flac_wav = cfg!(target_os = "macos") && extension == "flac"
+                && audio_resource::find_flac_stream_offset(staged.as_file_mut())?.is_some();
+            if needs_flac_wav {
+                let mut output = tempfile::Builder::new()
+                    .prefix("lyrical_sync_audio_")
+                    .suffix(".wav")
+                    .tempfile()
+                    .map_err(|error| format!("FLAC playback snapshot creation failed: {error}"))?;
+                let output_info = audio_flac::transcode_flac_to_wav(
+                    staged.as_file_mut(), output.as_file_mut(), &info,
+                    || preparation.check_cancelled(),
+                )?;
+                extension = "wav".into();
+                content_type = "audio/wav".into();
+                (output, output_info)
+            } else {
+                (staged, info)
+            }
         };
         preparation.check_cancelled()?;
         let descriptor = stream_state.register_with_permit(

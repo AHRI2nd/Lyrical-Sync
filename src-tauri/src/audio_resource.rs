@@ -476,7 +476,7 @@ fn validate_flac_frame_budget(
     )
 }
 
-fn find_flac_stream_offset(file: &mut File) -> Result<Option<u64>, String> {
+pub(crate) fn find_flac_stream_offset(file: &mut File) -> Result<Option<u64>, String> {
     file.seek(SeekFrom::Start(0))
         .map_err(|error| error.to_string())?;
     let mut prefix = [0_u8; 4];
