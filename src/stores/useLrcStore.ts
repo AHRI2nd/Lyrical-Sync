@@ -283,6 +283,7 @@ export const useLrcStore = create<LrcStore>((rawSet, get) => {
       });
       return { success: wrote, path, revision, docRef: doc, fileHash, durabilityUnconfirmed: false };
     } catch (error) {
+      if (String(error).includes("SAVE_CONFLICT_PRESERVED:")) throw new Error(String(error).slice(String(error).indexOf("SAVE_CONFLICT_PRESERVED:")));
       if (String(error).includes("LYRICS_FILE_CHANGED")) throw new Error("LYRICS_FILE_CHANGED");
       if (String(error).includes("SAVE_PUBLISHED_DURABILITY_UNCONFIRMED")) {
         try {

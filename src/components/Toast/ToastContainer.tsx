@@ -57,13 +57,14 @@ export function ToastContainer() {
           role={t.type === "error" ? "alert" : "status"}
           aria-live={t.type === "error" ? "assertive" : "polite"}
           aria-atomic="true"
-          onClick={() => dismiss(t.id)}
-          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") dismiss(t.id); }}
+          onClick={() => { if (!t.persistent) dismiss(t.id); }}
+          onKeyDown={(e) => { if (!t.persistent && (e.key === "Enter" || e.key === " ")) dismiss(t.id); }}
           tabIndex={0}
           className={`pointer-events-auto cursor-pointer flex items-start gap-2 px-3.5 py-2.5 rounded-lg shadow-xl border text-sm max-w-xs animate-[toastIn_.18s_ease-out] motion-reduce:animate-none backdrop-blur-sm ${STYLE[t.type]}`}
         >
           <span className="shrink-0 mt-0.5"><Icon type={t.type} /></span>
-          <span className="flex-1 leading-snug break-words">{t.message}</span>
+          <span className="flex-1 leading-snug break-words whitespace-pre-wrap select-text">{t.message}</span>
+          {t.persistent && <button type="button" aria-label="Dismiss notification" onClick={() => dismiss(t.id)}>×</button>}
         </div>
       ))}
     </div>

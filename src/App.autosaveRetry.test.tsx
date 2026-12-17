@@ -94,6 +94,19 @@ it("does not overwrite an externally changed file or retry the conflict", async 
   expect(writes()).toHaveLength(1);
 });
 
+it("keeps the preserved conflict path visible and does not retry the published save", async () => {
+  const backup = "/tmp/.tmp-preserved-lyrics";
+  invokeMock.mockImplementation((command: string) => command === "write_lrc_file_if_unchanged"
+    ? Promise.reject(`SAVE_CONFLICT_PRESERVED:${backup}`) : Promise.resolve(undefined));
+  render(<App />);
+  await advance(1_500);
+  expect(writes()).toHaveLength(1);
+  expect(useLrcStore.getState().isDirty).toBe(true);
+  await advance(60_000);
+  expect(writes()).toHaveLength(1);
+  expect(useToastStore.getState().toasts.some(toast => toast.persistent && toast.message.includes(backup))).toBe(true);
+});
+
 it("accepts a published autosave after directory durability failure without misreporting a file conflict", async () => {
   let publishedContent = "";
   invokeMock.mockImplementation((command: string, args?: { content?: string }) => {

@@ -207,7 +207,11 @@ function useAutoSave(recoveryPending: boolean, discardingClose: boolean, skipRec
         const code = serializationErrorCode(error);
         if (code) {
           // A deterministic format validation error cannot be fixed by retrying.
-          if (serializationErrorShown.current !== code) toast.error(saveErrorMessage(error, useI18nStore.getState().t));
+          if (serializationErrorShown.current !== code) {
+            const message = saveErrorMessage(error, useI18nStore.getState().t);
+            if (code === "SAVE_CONFLICT_PRESERVED") toast.persistentError(message);
+            else toast.error(message);
+          }
           serializationErrorShown.current = code;
           return;
         }
@@ -245,6 +249,7 @@ function useAutoSave(recoveryPending: boolean, discardingClose: boolean, skipRec
 }
 
 function serializationErrorCode(error: unknown): string | null {
+  if (error instanceof Error && error.message.startsWith("SAVE_CONFLICT_PRESERVED:")) return "SAVE_CONFLICT_PRESERVED";
   if (error instanceof Error && error.message === "LYRICS_FILE_CHANGED") return "LYRICS_FILE_CHANGED";
   if (error instanceof Error && error.message === "SRT_ONLY_DATA_NOT_REPRESENTABLE") return error.message;
   if (error instanceof SrtUnrepresentableContentError || error instanceof SrtLossyDocumentError || error instanceof SrtInvalidTimestampError || error instanceof VttUnrepresentableContentError || error instanceof VttInvalidSyllableTimeError || error instanceof AssUnrepresentableContentError || error instanceof AssUnrepresentableCueEndError || error instanceof SubtitleTimestampUnrepresentableError || error instanceof LrcInlineEscapeTagConflictError || error instanceof LrcInvalidTimestampError || error instanceof LrcMetadataLineBreakError || error instanceof LrcReservedTagConflictError) return error.code;
@@ -256,6 +261,7 @@ function openErrorMessage(error: unknown, t: ReturnType<typeof useI18nStore.getS
 }
 
 function saveErrorMessage(error: unknown, t: ReturnType<typeof useI18nStore.getState>["t"]): string {
+  if (error instanceof Error && error.message.startsWith("SAVE_CONFLICT_PRESERVED:")) return `${t.toast.conflictPreserved}\n${error.message.slice("SAVE_CONFLICT_PRESERVED:".length)}`;
   if (error instanceof Error && error.message === "LYRICS_FILE_CHANGED") return t.toast.fileChanged;
   if (error instanceof Error && error.message === "SRT_ONLY_DATA_NOT_REPRESENTABLE") return t.srtOnlyDataLossMessage;
   if (error instanceof SrtInvalidTimestampError || error instanceof LrcInvalidTimestampError) return t.toast.invalidTimestamp;
@@ -528,7 +534,11 @@ function App() {
         lrcExtensionNoticeShown.current.shown = true;
       }
       void onSuccess?.();
-    }).catch((error: unknown) => toast.error(saveErrorMessage(error, t)));
+    }).catch((error: unknown) => {
+      const message = saveErrorMessage(error, t);
+      if (serializationErrorCode(error) === "SAVE_CONFLICT_PRESERVED") toast.persistentError(message);
+      else toast.error(message);
+    });
   };
 
   // 글자/단어 동기화가 있어 E-LRC로 저장될 LRC 저장은 알림 팝업을 거쳐 실행

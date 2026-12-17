@@ -299,11 +299,16 @@ fn write_with_expected_unlocked_and_sync(
         open_existing_regular_file(&target)?;
     }
     
+    #[cfg(target_os = "macos")]
+    if is_existing && expected_sha256.is_some() {
+        return persist_checked_macos(stage, &target, expected_sha256.unwrap(), _target_metadata.as_ref().unwrap(), sync_directory);
+    }
+
     #[cfg(windows)]
     {
         persist_windows(stage, &target, replace_existing)?;
     }
-    
+
     #[cfg(not(windows))]
     {
         // Use persist_noclobber for new files to avoid overwriting existing
@@ -331,6 +336,40 @@ fn write_with_expected_unlocked_and_sync(
     let _ = sync_directory;
     
     Ok(())
+}
+
+// Exchange lets us inspect the actual displaced inode after publication. An
+// external writer retaining an open handle can still modify it after inspection.
+#[cfg(target_os = "macos")]
+fn persist_checked_macos(
+    stage: tempfile::NamedTempFile,
+    target: &Path,
+    expected: &str,
+    original: &fs::Metadata,
+    sync_directory: impl FnOnce(&Path) -> io::Result<()>,
+) -> io::Result<()> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    let backup = stage.into_temp_path().keep().map_err(|error| error.error)?;
+    let source = CString::new(backup.as_os_str().as_bytes()).map_err(|_| io::Error::other("Invalid staging path"))?;
+    let destination = CString::new(target.as_os_str().as_bytes()).map_err(|_| io::Error::other("Invalid destination path"))?;
+    // RENAME_SWAP is atomic and requires both paths to reside on the same volume.
+    if unsafe { libc::renameatx_np(libc::AT_FDCWD, source.as_ptr(), libc::AT_FDCWD, destination.as_ptr(), libc::RENAME_SWAP) } != 0 {
+        let error = io::Error::last_os_error();
+        let _ = fs::remove_file(&backup);
+        return Err(error);
+    }
+    let matched = ensure_target_identity(&backup, original).is_ok()
+        && matches!(hash_file(&backup), Ok(hash) if hash == expected);
+    if !matched {
+        let _ = sync_directory(target.parent().unwrap_or(Path::new(".")));
+        return Err(io::Error::other(format!("SAVE_CONFLICT_PRESERVED:{}", backup.display())));
+    }
+    // Failure to remove the displaced file is harmless; leave it for recovery.
+    let _ = fs::remove_file(&backup);
+    sync_directory(target.parent().unwrap_or(Path::new("."))).map_err(|error| {
+        io::Error::new(error.kind(), format!("SAVE_PUBLISHED_DURABILITY_UNCONFIRMED: Destination was replaced, but directory durability could not be confirmed: {error}"))
+    })
 }
 
 fn staging_creation_error(error: io::Error) -> io::Error {
@@ -363,7 +402,7 @@ fn hash_file(path: &Path) -> io::Result<String> {
 fn ensure_target_identity(target: &Path, expected: &fs::Metadata) -> io::Result<()> {
     use std::os::unix::fs::MetadataExt;
 
-    let current = fs::metadata(target)
+    let current = fs::symlink_metadata(target)
         .map_err(|_| io::Error::other("Destination changed while staging"))?;
     if !current.is_file() || current.dev() != expected.dev() || current.ino() != expected.ino() {
         return Err(io::Error::other("Destination changed while staging"));
@@ -523,6 +562,38 @@ mod tests {
     use std::io::Write;
     #[cfg(target_os = "macos")]
     use std::os::unix::fs::MetadataExt;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn displaced_external_change_is_preserved_and_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("song.lrc");
+        fs::write(&target, b"original").unwrap();
+        let metadata = fs::metadata(&target).unwrap();
+        let expected = sha256_hex(b"original");
+        let mut stage = tempfile::NamedTempFile::new_in(dir.path()).unwrap();
+        stage.write_all(b"app edit").unwrap();
+        fs::write(&target, b"external edit").unwrap();
+        let error = persist_checked_macos(stage, &target, &expected, &metadata, |_| Ok(())).unwrap_err();
+        let message = error.to_string();
+        let backup = message.strip_prefix("SAVE_CONFLICT_PRESERVED:").unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"app edit");
+        assert_eq!(fs::read(backup).unwrap(), b"external edit");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn matching_displaced_file_is_removed_after_checked_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("song.lrc");
+        fs::write(&target, b"original").unwrap();
+        let metadata = fs::metadata(&target).unwrap();
+        let mut stage = tempfile::NamedTempFile::new_in(dir.path()).unwrap();
+        stage.write_all(b"app edit").unwrap();
+        persist_checked_macos(stage, &target, &sha256_hex(b"original"), &metadata, |_| Ok(())).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"app edit");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
 
     #[test]
     fn reports_actionable_error_when_parent_cannot_create_atomic_stage() {
