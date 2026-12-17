@@ -521,6 +521,21 @@ mod tests {
     }
 
     #[test]
+    fn flac_partial_final_frame_does_not_extend_waveform_duration() {
+        use std::io::Write;
+        let mut file = tempfile::Builder::new().suffix(".flac").tempfile().unwrap();
+        file.write_all(include_bytes!("../test-fixtures/audio-prefix/prefix.flac")).unwrap();
+        let summary = decode_audio_file(
+            std::fs::File::open(file.path()).unwrap(),
+            "flac",
+            &AtomicBool::new(false),
+        ).unwrap();
+        assert_eq!(summary.sample_rate, 48_000);
+        assert_eq!(summary.frame_count, 96_000);
+        assert_eq!(summary.duration_nanos, 2_000_000_000);
+    }
+
+    #[test]
     fn generated_wav_summary_matches_a_full_decode_oracle() {
         let file = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
         let spec = hound::WavSpec {
