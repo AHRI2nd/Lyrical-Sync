@@ -594,7 +594,13 @@ mod token_file_tests {
         let target = dir.path().join("target-token");
         let link = dir.path().join("token-link");
         std::fs::write(&target, "legacy-refresh-token").unwrap();
-        symlink_file(&target, &link).unwrap();
+        if let Err(error) = symlink_file(&target, &link) {
+            if error.raw_os_error() == Some(1314) {
+                eprintln!("SKIPPED: creating a Windows file symlink requires privilege (error 1314); run this test with symlink privileges to verify the integration path");
+                return;
+            }
+            panic!("failed to create test symlink: {error}");
+        }
 
         assert!(read_legacy_token_file(&link).is_err());
     }
