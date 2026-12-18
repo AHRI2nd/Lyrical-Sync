@@ -247,9 +247,12 @@ fn write_restricted_token_file(path: &Path, token: &str) -> Result<(), String> {
     {
         let path_str = temp.path().to_str().ok_or("토큰 경로를 Windows 형식으로 변환할 수 없습니다")?;
         let grant_user = current_windows_acl_grant_user()?;
-        let output = std::process::Command::new("icacls")
-            .args([path_str, "/inheritance:r", "/grant:r", grant_user.as_str(), "SYSTEM:F"])
-            .output()
+        let mut command = std::process::Command::new("icacls");
+        command.args([path_str, "/inheritance:r", "/grant:r", grant_user.as_str()]);
+        if grant_user != "*S-1-5-18:F" {
+            command.arg("*S-1-5-18:F");
+        }
+        let output = command.output()
             .map_err(|e| format!("토큰 파일 ACL 도구 실행 실패: {e}"))?;
         if !output.status.success() {
             return Err(format!("토큰 파일 ACL 설정 실패: {}", String::from_utf8_lossy(&output.stderr).trim()));
@@ -265,67 +268,58 @@ fn write_restricted_token_file(path: &Path, token: &str) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(any(windows, test))]
-fn windows_acl_grant_user(identity: &str) -> Result<String, String> {
-    let identity = identity.trim();
-    if identity.is_empty() || identity.chars().any(char::is_control) || identity.contains(':') {
-        return Err("현재 Windows 사용자를 확인할 수 없습니다".into());
-    }
-    Ok(format!("{identity}:F"))
-}
-
 #[cfg(windows)]
 fn current_windows_acl_grant_user() -> Result<String, String> {
-    use windows::core::PWSTR;
-    use windows::Win32::Security::Authentication::Identity::{GetUserNameExW, NameSamCompatible};
+    use std::ffi::c_void;
+    use std::ptr::null_mut;
 
-    let mut length = 0u32;
+    type Handle = *mut c_void;
+    #[repr(C)]
+    struct SidAndAttributes { sid: *mut c_void, attributes: u32 }
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        fn OpenProcessToken(process: Handle, access: u32, token: *mut Handle) -> i32;
+        fn GetTokenInformation(token: Handle, class: u32, information: *mut c_void, length: u32, returned: *mut u32) -> i32;
+        fn ConvertSidToStringSidW(sid: *const c_void, text: *mut *mut u16) -> i32;
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> Handle;
+        fn CloseHandle(handle: Handle) -> i32;
+        fn LocalFree(memory: *mut c_void) -> *mut c_void;
+    }
+    struct Token(Handle);
+    impl Drop for Token { fn drop(&mut self) { unsafe { CloseHandle(self.0); } } }
+    struct LocalString(*mut u16);
+    impl Drop for LocalString { fn drop(&mut self) { unsafe { LocalFree(self.0.cast()); } } }
+
     unsafe {
-        GetUserNameExW(NameSamCompatible, None, &mut length);
-    }
-    if length == 0 {
-        return Err(format!(
-            "현재 Windows 사용자를 확인할 수 없습니다: {}",
-            std::io::Error::last_os_error()
-        ));
-    }
-
-    let mut buffer = vec![0u16; length as usize];
-    let succeeded = unsafe {
-        GetUserNameExW(
-            NameSamCompatible,
-            Some(PWSTR(buffer.as_mut_ptr())),
-            &mut length,
-        )
-    };
-    if !succeeded {
-        return Err(format!(
-            "현재 Windows 사용자를 확인할 수 없습니다: {}",
-            std::io::Error::last_os_error()
-        ));
-    }
-
-    let end = buffer.iter().position(|unit| *unit == 0).unwrap_or(buffer.len());
-    let identity = String::from_utf16(&buffer[..end])
-        .map_err(|error| format!("현재 Windows 사용자 이름을 읽을 수 없습니다: {error}"))?;
-    windows_acl_grant_user(&identity)
-}
-
-#[cfg(test)]
-mod windows_acl_identity_tests {
-    use super::windows_acl_grant_user;
-
-    #[test]
-    fn formats_the_sam_compatible_identity_for_icacls() {
-        assert_eq!(
-            windows_acl_grant_user("TSUKIMORI-AHRI\\ahri2nd").unwrap(),
-            "TSUKIMORI-AHRI\\ahri2nd:F"
-        );
-    }
-
-    #[test]
-    fn rejects_an_empty_windows_identity() {
-        assert!(windows_acl_grant_user(" ").is_err());
+        let mut handle = null_mut();
+        if OpenProcessToken(GetCurrentProcess(), 0x0008, &mut handle) == 0 {
+            return Err(format!("Windows token open failed: {}", std::io::Error::last_os_error()));
+        }
+        let token = Token(handle);
+        let mut needed = 0u32;
+        GetTokenInformation(token.0, 1, null_mut(), 0, &mut needed);
+        if needed == 0 {
+            return Err(format!("Windows token user query failed: {}", std::io::Error::last_os_error()));
+        }
+        let mut buffer = vec![0usize; (needed as usize).div_ceil(std::mem::size_of::<usize>())];
+        if GetTokenInformation(token.0, 1, buffer.as_mut_ptr().cast(), needed, &mut needed) == 0 {
+            return Err(format!("Windows token user query failed: {}", std::io::Error::last_os_error()));
+        }
+        let user = &*(buffer.as_ptr().cast::<SidAndAttributes>());
+        if user.sid == null_mut() { return Err("Windows token user SID is null".into()); }
+        let mut text = null_mut();
+        if ConvertSidToStringSidW(user.sid, &mut text) == 0 {
+            return Err(format!("Windows SID conversion failed: {}", std::io::Error::last_os_error()));
+        }
+        let text = LocalString(text);
+        let mut length = 0usize;
+        while *text.0.add(length) != 0 { length += 1; }
+        let sid = String::from_utf16(std::slice::from_raw_parts(text.0, length))
+            .map_err(|error| format!("Windows SID conversion failed: {error}"))?;
+        Ok(format!("*{sid}:F"))
     }
 }
 
@@ -692,6 +686,38 @@ mod token_file_tests {
         write_restricted_token_file(&path, "synthetic-token").unwrap();
 
         assert_eq!(std::fs::read_to_string(path).unwrap(), "synthetic-token");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn restricted_token_file_has_only_expected_sid_access() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("token.dat");
+        write_restricted_token_file(&path, "synthetic-token").unwrap();
+        let script = r#"
+            $acl = Get-Acl -LiteralPath $env:LYRICAL_TEST_TOKEN_PATH
+            if (-not $acl.AreAccessRulesProtected) { throw 'ACL inheritance is enabled' }
+            $current = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+            $expected = @($current, 'S-1-5-18') | Select-Object -Unique
+            $rules = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
+            if ($rules.Count -ne $expected.Count) { throw 'Unexpected ACE count' }
+            foreach ($rule in $rules) {
+                if ($rule.IsInherited -or $rule.AccessControlType -ne 'Allow' -or
+                    $rule.FileSystemRights -ne [Security.AccessControl.FileSystemRights]::FullControl -or
+                    $rule.IdentityReference.Value -notin $expected) { throw 'Unexpected ACE' }
+            }
+            foreach ($sid in $expected) {
+                if (@($rules | Where-Object { $_.IdentityReference.Value -eq $sid }).Count -ne 1) {
+                    throw 'Missing or duplicate SID'
+                }
+            }
+        "#;
+        let output = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .env("LYRICAL_TEST_TOKEN_PATH", &path)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "ACL verification failed: {}", String::from_utf8_lossy(&output.stderr));
     }
 
     #[test]
