@@ -229,6 +229,14 @@ fn save_token_file(app: &AppHandle, token: &str) -> Result<(), String> {
 }
 
 fn write_restricted_token_file(path: &Path, token: &str) -> Result<(), String> {
+    write_restricted_token_file_with(path, token, restrict_token_file)
+}
+
+fn write_restricted_token_file_with(
+    path: &Path,
+    token: &str,
+    restrict: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
@@ -237,15 +245,27 @@ fn write_restricted_token_file(path: &Path, token: &str) -> Result<(), String> {
     let mut temp = tempfile::NamedTempFile::new_in(parent)
         .map_err(|e| format!("토큰 임시 파일 생성 실패: {e}"))?;
 
+    restrict(temp.path())?;
+
+    // Do not place secret bytes in the staging file until its access policy is set.
+    temp.write_all(token.as_bytes())
+        .map_err(|e| format!("토큰 저장 실패: {e}"))?;
+    temp.as_file().sync_all().map_err(|e| format!("토큰 저장 실패: {e}"))?;
+
+    temp.persist(path).map_err(|e| format!("토큰 파일 확정 실패: {}", e.error))?;
+    Ok(())
+}
+
+fn restrict_token_file(path: &Path) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(temp.path(), std::fs::Permissions::from_mode(0o600))
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
             .map_err(|e| format!("토큰 파일 권한 설정 실패: {e}"))?;
     }
     #[cfg(windows)]
     {
-        let path_str = temp.path().to_str().ok_or("토큰 경로를 Windows 형식으로 변환할 수 없습니다")?;
+        let path_str = path.to_str().ok_or("토큰 경로를 Windows 형식으로 변환할 수 없습니다")?;
         let grant_user = current_windows_acl_grant_user()?;
         let mut command = std::process::Command::new("icacls");
         command.args([path_str, "/inheritance:r", "/grant:r", grant_user.as_str()]);
@@ -259,12 +279,6 @@ fn write_restricted_token_file(path: &Path, token: &str) -> Result<(), String> {
         }
     }
 
-    // Do not place secret bytes in the staging file until its access policy is set.
-    temp.write_all(token.as_bytes())
-        .map_err(|e| format!("토큰 저장 실패: {e}"))?;
-    temp.as_file().sync_all().map_err(|e| format!("토큰 저장 실패: {e}"))?;
-
-    temp.persist(path).map_err(|e| format!("토큰 파일 확정 실패: {}", e.error))?;
     Ok(())
 }
 
@@ -543,7 +557,7 @@ mod token_file_tests {
         active_oauth_state_matches, clear_pending_refresh_tokens,
         legacy_token_metadata_is_acceptable, read_legacy_token_file,
         register_pending_refresh_token, resolve_refresh_token_sources, set_active_oauth_state,
-        write_restricted_token_file, TokenResponse, MAX_LEGACY_TOKEN_BYTES,
+        write_restricted_token_file, write_restricted_token_file_with, TokenResponse, MAX_LEGACY_TOKEN_BYTES,
     };
 
     #[test]
@@ -718,6 +732,31 @@ mod token_file_tests {
             .output()
             .unwrap();
         assert!(output.status.success(), "ACL verification failed: {}", String::from_utf8_lossy(&output.stderr));
+    }
+
+    #[test]
+    fn restriction_failure_preserves_existing_token_and_removes_empty_stage() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("token.dat");
+        std::fs::write(&path, "original-token").unwrap();
+        let error = write_restricted_token_file_with(&path, "replacement-token", |stage| {
+            assert_eq!(std::fs::metadata(stage).unwrap().len(), 0);
+            Err("injected restriction failure".into())
+        }).unwrap_err();
+        assert_eq!(error, "injected restriction failure");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "original-token");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn publish_failure_preserves_destination_and_removes_stage() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("token.dat");
+        std::fs::create_dir(&path).unwrap();
+        std::fs::write(path.join("original"), "original-token").unwrap();
+        assert!(write_restricted_token_file(&path, "replacement-token").is_err());
+        assert_eq!(std::fs::read_to_string(path.join("original")).unwrap(), "original-token");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
     #[test]
