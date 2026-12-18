@@ -266,19 +266,25 @@ fn restrict_token_file(path: &Path) -> Result<(), String> {
     #[cfg(windows)]
     {
         let path_str = path.to_str().ok_or("토큰 경로를 Windows 형식으로 변환할 수 없습니다")?;
-        let grant_user = current_windows_acl_grant_user()?;
-        let mut command = std::process::Command::new("icacls");
-        command.args([path_str, "/inheritance:r", "/grant:r", grant_user.as_str()]);
-        if grant_user != "*S-1-5-18:F" {
-            command.arg("*S-1-5-18:F");
-        }
-        let output = command.output()
-            .map_err(|e| format!("토큰 파일 ACL 도구 실행 실패: {e}"))?;
-        if !output.status.success() {
-            return Err(format!("토큰 파일 ACL 설정 실패: {}", String::from_utf8_lossy(&output.stderr).trim()));
-        }
+        restrict_token_file_with_grant(path_str, current_windows_acl_grant_user())?;
     }
 
+    Ok(())
+}
+
+#[cfg(windows)]
+fn restrict_token_file_with_grant(path_str: &str, grant_user: Result<String, String>) -> Result<(), String> {
+    let grant_user = grant_user?;
+    let mut command = std::process::Command::new("icacls");
+    command.args([path_str, "/inheritance:r", "/grant:r", grant_user.as_str()]);
+    if grant_user != "*S-1-5-18:F" {
+        command.arg("*S-1-5-18:F");
+    }
+    let output = command.output()
+        .map_err(|e| format!("토큰 파일 ACL 도구 실행 실패: {e}"))?;
+    if !output.status.success() {
+        return Err(format!("토큰 파일 ACL 설정 실패: {}", String::from_utf8_lossy(&output.stderr).trim()));
+    }
     Ok(())
 }
 
@@ -756,6 +762,46 @@ mod token_file_tests {
         std::fs::write(path.join("original"), "original-token").unwrap();
         assert!(write_restricted_token_file(&path, "replacement-token").is_err());
         assert_eq!(std::fs::read_to_string(path.join("original")).unwrap(), "original-token");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn locked_destination_preserves_existing_token_and_removes_stage() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use std::io::{Read, Seek, SeekFrom};
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("token.dat");
+        std::fs::write(&path, "original-token").unwrap();
+        let mut lock = std::fs::OpenOptions::new().read(true).write(true).share_mode(0).open(&path).unwrap();
+
+        assert!(write_restricted_token_file(&path, "replacement-token").is_err());
+        lock.seek(SeekFrom::Start(0)).unwrap();
+        let mut contents = String::new();
+        lock.read_to_string(&mut contents).unwrap();
+        assert_eq!(contents, "original-token");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn sid_lookup_and_icacls_failures_preserve_existing_token_and_remove_stage() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("token.dat");
+        std::fs::write(&path, "original-token").unwrap();
+        let lookup_error = write_restricted_token_file_with(&path, "replacement-token", |stage| {
+            super::restrict_token_file_with_grant(stage.to_str().unwrap(), Err("injected SID lookup failure".into()))
+        }).unwrap_err();
+        assert!(lookup_error.contains("injected SID lookup failure"));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "original-token");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+
+        let acl_error = write_restricted_token_file_with(&path, "replacement-token", |stage| {
+            super::restrict_token_file_with_grant(stage.to_str().unwrap(), Ok("not-a-valid-sid:F".into()))
+        }).unwrap_err();
+        assert!(acl_error.contains("ACL"));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "original-token");
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
