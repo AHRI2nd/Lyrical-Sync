@@ -27,6 +27,10 @@ class ReleasePreflightTests(unittest.TestCase):
         self.assertEqual(self.run_check(GITHUB_REF_TYPE='branch', GITHUB_REF_NAME='main', GITHUB_REF='refs/heads/main', RELEASE_CREATE_TAG='true').returncode, 0)
         self.assertNotEqual(self.run_check(GITHUB_REF_TYPE='branch', GITHUB_REF_NAME='dev-next', GITHUB_REF='refs/heads/dev-next', RELEASE_CREATE_TAG='true').returncode, 0)
 
+    def test_main_dispatch_derives_version_when_input_is_empty(self):
+        result = self.run_check(GITHUB_REF_TYPE='branch', GITHUB_REF_NAME='main', GITHUB_REF='refs/heads/main', RELEASE_CREATE_TAG='true', RELEASE_INPUT_TAG='')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_rejects_mismatched_input(self):
         self.assertNotEqual(self.run_check(RELEASE_INPUT_TAG='not-the-selected-tag').returncode, 0)
 

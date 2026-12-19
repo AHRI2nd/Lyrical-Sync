@@ -161,6 +161,7 @@ case "$1:$2" in
   api:repos/*/releases/*)
     if [ "$GH_MODE" = wrong-target ] || [ "$GH_MODE" = assets ]; then printf 'other-sha\\n'; else printf '%s\\n' "$SOURCE_SHA"; fi ;;
   api:--method)
+    if [ "$GH_MODE" = tag-race ]; then return 1; fi
     printf 'created tag\\n' ;;
   release:create)
     printf 'gh release create %s\\n' "$*" >> "$GH_LOG" ;;
@@ -172,7 +173,7 @@ esac
 git() {
 printf 'git %s\\n' "$*" >> "$GH_LOG"
 if [ "$1" = rev-parse ]; then printf '%s\\n' "$TAG_SHA"; fi
-if [ "$1" = ls-remote ] && [ "$GH_MODE" = missing-tag ]; then return 2; fi
+if [ "$1" = ls-remote ] && { [ "$GH_MODE" = missing-tag ] || [ "$GH_MODE" = tag-race ]; }; then return 2; fi
 }
 python() {
 printf 'python %s\n' "$*" >> "$GH_LOG"
@@ -221,7 +222,7 @@ printf 'python %s\n' "$*" >> "$GH_LOG"
     def test_release_tag_inputs_are_data_not_shell_source(self):
         source = (ROOT / '.github/workflows/release.yml').read_text(encoding='utf-8')
         self.assertEqual(source.count('RELEASE_REF_NAME: ${{ github.ref_name }}'), 2)
-        self.assertEqual(source.count('RELEASE_INPUT_TAG: ${{ github.event.inputs.tag }}'), 3)
+        self.assertEqual(source.count("RELEASE_INPUT_TAG: ${{ github.event.inputs.tag || '' }}"), 3)
         self.assertIn('TAG_NAME="$RELEASE_REF_NAME"', source)
         self.assertIn('REF_NAME="$RELEASE_REF_NAME"', source)
         # GitHub expressions must not be spliced into the shell's quoted strings.
@@ -265,14 +266,13 @@ printf 'python %s\n' "$*" >> "$GH_LOG"
         self.assertIn('node-version: 22',source[source.index('  updater-manifest:'):])
         self.assertIn('gh release upload',source)
         self.assertNotRegex(source[:source.index('  updater-manifest:')],r'(?m)^\s*gh release upload .*--clobber')
-        self.assertIn('gh api --method DELETE "repos/${RELEASE_REPO}/releases/${draft_ids}"',source)
-        self.assertIn('can_retarget="true"',source)
+        self.assertNotIn('gh api --method DELETE "repos/${RELEASE_REPO}/releases/${draft_ids}"',source)
+        self.assertNotIn('can_retarget="true"',source)
         self.assertIn('existing_target=$(gh api',source)
         self.assertIn('Existing draft targets',source)
         self.assertIn('git fetch --depth=1 origin "refs/tags/$TAG"',source)
         self.assertIn('resolved_tag_sha=$(git rev-parse "FETCH_HEAD^{commit}")',source)
         self.assertNotRegex(source[:source.index('  updater-manifest:')],r'(?m)^\s*gh release upload .*--clobber')
-        self.assertLess(source.index('draft_count=0'),source.index('gh release upload'))
         self.assertLess(source.index('resolved_tag_sha='),source.index('gh release upload'))
         self.assertIn('actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02',source)
         self.assertNotRegex(source,r'(?m)^\s*tagName:')
@@ -290,21 +290,15 @@ printf 'python %s\n' "$*" >> "$GH_LOG"
     def test_release_draft_guard_rejects_tag_sha_mismatch_before_upload(self):
         result,log=self.run_release_draft_gate('matching-draft',tag_sha='other-sha')
         self.assertNotEqual(result.returncode,0,result.stdout+result.stderr)
-        self.assertIn('Refreshed release tag points to other-sha',result.stdout)
+        self.assertIn('Current remote tag points to other-sha',result.stdout)
         self.assertNotIn('release upload',log)
 
-    def test_release_draft_guard_retargets_existing_draft_to_selected_main_commit(self):
-        result,log=self.run_release_draft_gate('wrong-target',tag_sha='old-sha')
-        self.assertNotEqual(result.returncode,0,result.stdout+result.stderr)
-        self.assertIn('gh api --method PATCH repos/owner/repo/git/refs/tags/v0.7.1',log)
-        self.assertIn('gh api --method DELETE repos/owner/repo/releases/42',log)
-        self.assertNotIn('gh release upload',log)
-
-    def test_release_draft_guard_replaces_assets_only_after_explicit_retarget(self):
-        result,log=self.run_release_draft_gate('assets',tag_sha='source-sha')
-        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-        self.assertIn('gh api --method DELETE repos/owner/repo/releases/42',log)
-        self.assertIn('gh release upload',log)
+    def test_release_draft_guard_rejects_different_draft_target(self):
+        result, log = self.run_release_draft_gate('wrong-target', tag_sha='old-sha')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn('gh api --method PATCH', log)
+        self.assertNotIn('gh api --method DELETE', log)
+        self.assertNotIn('gh release upload', log)
 
     def test_release_draft_guard_accepts_matching_source_draft(self):
         result,log=self.run_release_draft_gate('matching-draft')
@@ -339,6 +333,11 @@ printf 'python %s\n' "$*" >> "$GH_LOG"
         self.assertNotEqual(result.returncode,0)
         self.assertNotIn('ref=refs/tags/v0.7.1',log)
         self.assertNotIn('gh release upload',log)
+
+    def test_tag_creation_failure_does_not_upload(self):
+        result, log = self.run_release_draft_gate('tag-race')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn('gh release upload', log)
 
     def test_external_workflow_actions_are_pinned_to_full_commit_shas(self):
         workflows = ROOT / '.github/workflows'
@@ -401,7 +400,9 @@ printf 'python %s\n' "$*" >> "$GH_LOG"
         self.assertIn('default: false',source)
         self.assertIn('contents: read',source)
         self.assertIn("if: ${{ inputs.signed_candidate == true }}",source)
-        self.assertIn("if: ${{ inputs.signed_candidate != true }}",source)
+        self.assertIn("if: ${{ inputs.signed_candidate != true && github.ref != 'refs/heads/main' }}",source)
+        self.assertIn("if: ${{ inputs.signed_candidate != true && github.ref == 'refs/heads/main' }}",source)
+        self.assertIn('uses: ./.github/workflows/release.yml',source)
         self.assertIn('uses: ./.github/workflows/candidate.yml',source)
         self.assertIn('secrets: inherit',source)
         self.assertIn('workflow_call:',(ROOT/'.github/workflows/candidate.yml').read_text(encoding='utf-8'))

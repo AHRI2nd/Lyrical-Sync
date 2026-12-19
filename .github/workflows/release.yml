@@ -1,11 +1,15 @@
 name: Release
 
-# 서명·공증 시크릿은 버전 태그(vX.Y.Z) 푸시에서만 접근 가능하도록 트리거를 좁힘.
-# 수동 일반 빌드는 build.yml(서명 없음)이 담당.
+# The release can run from a version tag or a manual main build.
 on:
   push:
     tags:
       - 'v*'
+  workflow_call:
+    inputs:
+      create_tag:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       tag:
@@ -13,7 +17,7 @@ on:
         required: true
         default: ''
       create_tag:
-        description: 'Create or retarget the draft tag to the selected main commit'
+        description: 'Create a missing tag at the selected main commit'
         type: boolean
         required: true
         default: false
@@ -34,7 +38,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Verify selected release tag and commit
         env:
-          RELEASE_INPUT_TAG: ${{ github.event.inputs.tag }}
+          RELEASE_INPUT_TAG: ${{ github.event.inputs.tag || '' }}
           RELEASE_CREATE_TAG: ${{ inputs.create_tag }}
         run: python3 scripts/release_preflight.py
 
@@ -72,14 +76,14 @@ jobs:
         shell: bash
         env:
           RELEASE_REF_NAME: ${{ github.ref_name }}
-          RELEASE_INPUT_TAG: ${{ github.event.inputs.tag }}
+          RELEASE_INPUT_TAG: ${{ github.event.inputs.tag || '' }}
           RELEASE_CREATE_TAG: ${{ inputs.create_tag }}
         run: |
           set -euo pipefail
           VERSION=$(jq -r .version src-tauri/tauri.conf.json)
           TAG_NAME="$RELEASE_REF_NAME"
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$GITHUB_REF_TYPE" = "branch" ] && [ "$GITHUB_REF" = "refs/heads/main" ] && [ "$RELEASE_CREATE_TAG" = "true" ]; then
-            TAG_NAME="$RELEASE_INPUT_TAG"
+            TAG_NAME="v${VERSION}"
           fi
           # A manually supplied tag must be the ref actually checked out.
           # Never sign the selected branch while labeling it with another tag.
@@ -87,7 +91,7 @@ jobs:
             echo "::error::Select an existing tag, or select main and enable create_tag."
             exit 1
           fi
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$RELEASE_INPUT_TAG" != "$TAG_NAME" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ -n "$RELEASE_INPUT_TAG" ] && [ "$RELEASE_INPUT_TAG" != "$TAG_NAME" ]; then
             echo "::error::The entered release tag must match the selected tag ref."
             exit 1
           fi
@@ -111,7 +115,7 @@ jobs:
         shell: bash
         env:
           RELEASE_REF_NAME: ${{ github.ref_name }}
-          RELEASE_INPUT_TAG: ${{ github.event.inputs.tag }}
+          RELEASE_INPUT_TAG: ${{ github.event.inputs.tag || '' }}
         run: |
           set -e
           REF_NAME="$RELEASE_REF_NAME"
@@ -320,27 +324,15 @@ jobs:
             echo "::error::Release tag $TAG is ambiguous or already published; refusing to upload candidate artifacts."
             exit 1
           fi
-          can_retarget="false"
-          if [ "$RELEASE_EVENT" = "workflow_dispatch" ] && [ "$RELEASE_REF" = "refs/heads/main" ] && [ "$RELEASE_CREATE_TAG" = "true" ]; then
-            can_retarget="true"
-          fi
-
-          # A draft is refreshed from the selected main commit only when tag creation/retargeting was explicitly selected.
           if [ "$draft_count" -eq 1 ]; then
             existing_target=$(gh api "repos/${RELEASE_REPO}/releases/${draft_ids}" --jq '.target_commitish')
             if [ "$existing_target" != "$SOURCE_SHA" ]; then
-              if [ "$can_retarget" != "true" ]; then
-                echo "::error::Existing draft targets $existing_target, expected $SOURCE_SHA. Select main and enable create_tag to refresh this draft."
-                exit 1
-              fi
-              gh api --method DELETE "repos/${RELEASE_REPO}/releases/${draft_ids}" >/dev/null
-              draft_count=0
+              echo "::error::Existing draft targets $existing_target, expected $SOURCE_SHA. Refusing to replace it."
+              exit 1
             fi
           fi
 
-          tag_exists="true"
           if ! git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
-            tag_exists="false"
             if [ "$RELEASE_EVENT" != "workflow_dispatch" ] || [ "$RELEASE_REF" != "refs/heads/main" ] || [ "$RELEASE_CREATE_TAG" != "true" ]; then
               echo "::error::Release tag does not exist and tag creation was not selected."
               exit 1
@@ -350,19 +342,8 @@ jobs:
           git fetch --depth=1 origin "refs/tags/$TAG"
           resolved_tag_sha=$(git rev-parse "FETCH_HEAD^{commit}")
           if [ "$resolved_tag_sha" != "$SOURCE_SHA" ]; then
-            if [ "$can_retarget" != "true" ]; then
-              echo "::error::Current remote tag points to $resolved_tag_sha, expected $SOURCE_SHA. Select main and enable create_tag to refresh this draft tag."
-              exit 1
-            fi
-            if [ "$tag_exists" = "true" ]; then
-              gh api --method PATCH "repos/${RELEASE_REPO}/git/refs/tags/$TAG" -f "sha=$SOURCE_SHA" -F force=true >/dev/null
-            fi
-            git fetch --depth=1 origin "refs/tags/$TAG"
-            resolved_tag_sha=$(git rev-parse "FETCH_HEAD^{commit}")
-            if [ "$resolved_tag_sha" != "$SOURCE_SHA" ]; then
-              echo "::error::Refreshed release tag points to $resolved_tag_sha, expected $SOURCE_SHA"
-              exit 1
-            fi
+            echo "::error::Current remote tag points to $resolved_tag_sha, expected $SOURCE_SHA. Refusing to move it."
+            exit 1
           fi
           if [ "$draft_count" -eq 0 ]; then
             gh release create "$TAG" --target "$SOURCE_SHA" --draft --title "Lyrical Sync ${TAG#v}" --notes ""
