@@ -351,6 +351,7 @@ function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || isComposingKeyEvent(event)) return;
       event.preventDefault();
+      event.stopPropagation();
       setShowHeaderFileMenu(false);
       headerFileMenuTriggerRef.current?.focus({ preventScroll: true });
     };

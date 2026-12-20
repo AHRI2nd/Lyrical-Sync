@@ -90,9 +90,9 @@ it('uses plain lyrics when synchronized lyrics are an empty string', async () =>
   fireEvent.click(screen.getByRole('button', { name: t.lrclib.search }));
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
 
-  fireEvent.click(screen.getByRole('button', { name: t.lrclib.preview }));
+  fireEvent.click(screen.getByRole('button', { name: `${t.lrclib.preview}: Plain Fallback — Artist` }));
   expect(screen.getByText('Plain text fallback')).toBeTruthy();
-  const confirmButtons = screen.getAllByRole('button', { name: t.lrclib.confirm });
+  const confirmButtons = screen.getAllByRole('button', { name: `${t.lrclib.confirm}: Plain Fallback — Artist` });
   fireEvent.click(confirmButtons[confirmButtons.length - 1]);
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
 
@@ -117,7 +117,7 @@ it('does not close a newly opened dialog when an older apply finishes', async ()
   fireEvent.change(screen.getByRole('textbox', { name: t.lrclib.fieldTitle }), { target: { value: 'Deferred Song' } });
   fireEvent.click(screen.getByRole('button', { name: t.lrclib.search }));
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
-  fireEvent.click(screen.getByRole('button', { name: t.lrclib.confirm }));
+  fireEvent.click(screen.getByRole('button', { name: `${t.lrclib.confirm}: Deferred Song — Artist` }));
   oldDialog.unmount();
   render(<LrcLibModal onClose={onClose} />);
 

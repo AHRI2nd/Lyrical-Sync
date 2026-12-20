@@ -92,7 +92,7 @@ async function searchAndSelect(getByRole: ReturnType<typeof openLrcLib>["getByRo
   fireEvent.change(searchField, { target: { value: "Fetched Song" } });
   fireEvent.click(getByRole("button", { name: t.lrclib.search }));
   await waitFor(() => expect(document.body.textContent).toContain("Fetched Song"));
-  fireEvent.click(getByRole("button", { name: t.lrclib.confirm }));
+  fireEvent.click(getByRole("button", { name: `${t.lrclib.confirm}: Fetched Song — Fetched Artist` }));
 }
 
 beforeEach(() => {
@@ -123,7 +123,7 @@ it("keeps the dirty document on Cancel and applies the chosen result only after 
   expect(useLrcStore.getState().doc.lines[0].text).toBe("Original unsaved lyric");
   expect(useLrcStore.getState()._history).toHaveLength(0);
 
-  fireEvent.click(getByRole("button", { name: t.lrclib.confirm }));
+  fireEvent.click(getByRole("button", { name: `${t.lrclib.confirm}: Fetched Song — Fetched Artist` }));
   fireEvent.click(getByRole("button", { name: t.recovery.discard }));
   await waitFor(() => expect(useLrcStore.getState().doc.lines[0].text).toBe("Fetched lyric"));
   expect(useLrcStore.getState().doc.metadata).toMatchObject({ title: "Fetched Song", artist: "Fetched Artist", album: "Fetched Album" });
@@ -176,7 +176,8 @@ it("rejects search results owned by a document session that has since changed", 
   fireEvent.click(getByRole("button", { name: useI18nStore.getState().t.lrclib.search }));
   await waitFor(() => expect(document.body.textContent).toContain("Fetched Song"));
   await act(async () => { await useLrcStore.getState().newLrc(); });
-  fireEvent.click(getByRole("button", { name: useI18nStore.getState().t.lrclib.confirm }));
+  const t = useI18nStore.getState().t;
+  fireEvent.click(getByRole("button", { name: `${t.lrclib.confirm}: Fetched Song — Fetched Artist` }));
   await waitFor(() => expect(useLrcStore.getState().doc.lines).toHaveLength(0));
   expect(useLrcStore.getState().doc.lines).toEqual([]);
   expect(queryByRole("dialog", { name: useI18nStore.getState().t.lrclib.title })).toBeTruthy();
