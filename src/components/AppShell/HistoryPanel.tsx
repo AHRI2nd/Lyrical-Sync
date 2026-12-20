@@ -13,7 +13,7 @@ export function HistoryPanel() {
   const trigger = useRef<HTMLButtonElement>(null);
   const historyId = useId();
   const { t } = useI18nStore();
-  const language = useI18nStore((s) => s.language);
+  const language = useI18nStore((s) => s.lang);
   const { _history, _future, jumpToHistory } = useLrcStore(
     useShallow((s) => ({
       _history: s._history, _future: s._future, jumpToHistory: s.jumpToHistory,
