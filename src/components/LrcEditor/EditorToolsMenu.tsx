@@ -37,18 +37,22 @@ export function EditorToolsMenu({
     return () => document.removeEventListener("mousedown", h);
   }, [showTools]);
 
+  useEffect(() => {
+    if (!showTools) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || isComposingKeyEvent(event)) return;
+      event.preventDefault();
+      setShowTools(false);
+      triggerRef.current?.focus();
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [showTools]);
+
   return (
     <div
       className="relative"
       ref={toolsRef}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && showTools && !isComposingKeyEvent(event.nativeEvent)) {
-          event.preventDefault();
-          event.stopPropagation();
-          setShowTools(false);
-          triggerRef.current?.focus();
-        }
-      }}
     >
       <button
         ref={triggerRef}

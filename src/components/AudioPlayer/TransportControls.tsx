@@ -42,16 +42,21 @@ export function TransportControls({
     return () => document.removeEventListener("mousedown", h);
   }, [showMore]);
 
+  useEffect(() => {
+    if (!showMore) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || isComposingKeyEvent(event)) return;
+      event.preventDefault();
+      setShowMore(false);
+      moreTrigger.current?.focus();
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [showMore]);
+
   return (
     // relative를 행 전체에 두어 팝오버가 좁은 카드 폭(우측 정렬) 안에 들어오게 함
-    <div className="ls-transport relative flex items-center gap-1" ref={moreRef} onKeyDown={(event) => {
-      if (event.key === "Escape" && showMore && !isComposingKeyEvent(event.nativeEvent)) {
-        event.preventDefault();
-        event.stopPropagation();
-        setShowMore(false);
-        moreTrigger.current?.focus();
-      }
-    }}>
+    <div className="ls-transport relative flex items-center gap-1" ref={moreRef}>
       <CtrlBtn onClick={stopAndReset} title={t.tooltipStop}>
         <StopIcon />
       </CtrlBtn>

@@ -213,16 +213,17 @@ export function PreviewModal({ onClose, onOpenStyleSettings }: { onClose: () => 
             e.stopPropagation();
             seekToLine(line.timestamp);
           }}
-          className={`flex-1 leading-snug ${fontWeightClass} ${line.timestamp !== null ? "cursor-pointer" : "select-none"}`}
+          className={`flex-1 min-w-0 leading-snug ${fontWeightClass} ${line.timestamp !== null ? "cursor-pointer" : "select-none"}`}
           style={{
             fontSize: `${fontRem}rem`,
             whiteSpace: "pre-wrap",
+            overflowWrap: "anywhere",
             textShadow: isActive && previewGlowEnabled ? `0 0 26px ${hexToRgba(previewAccentColor, 0.28)}` : undefined,
           }}
           onClick={() => { if (line.timestamp !== null) seekToLine(line.timestamp); }}
         >
           {isActive ? (
-            <span className="relative inline-block">
+            <span className="relative inline-block pb-1.5">
               {hasGlyphSync && line.syllables ? (
                 <KaraokeText syllables={line.syllables} lineEnd={lineEnd} playbackSource={playbackSource} activeColor={previewActiveColor} />
               ) : (
