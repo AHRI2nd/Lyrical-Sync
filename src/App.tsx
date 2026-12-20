@@ -340,6 +340,18 @@ function App() {
     document.addEventListener("mousedown", closeOnOutsidePointer);
     return () => document.removeEventListener("mousedown", closeOnOutsidePointer);
   }, [showHeaderFileMenu]);
+
+  useEffect(() => {
+    if (!showHeaderFileMenu) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || isComposingKeyEvent(event)) return;
+      event.preventDefault();
+      setShowHeaderFileMenu(false);
+      headerFileMenuTriggerRef.current?.focus({ preventScroll: true });
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [showHeaderFileMenu]);
   const [showNewConfirm, setShowNewConfirm] = useState(false);
   const [showCloseConfirm, setShowCloseConfirm] = useState(false);
   const quitRequestedRef = useRef(false);
@@ -855,14 +867,6 @@ function App() {
           <div
             className="ls-header-file-menu relative min-w-0"
             ref={headerFileMenuRef}
-            onKeyDown={(event) => {
-              if (event.key === "Escape" && showHeaderFileMenu && !isComposingKeyEvent(event.nativeEvent)) {
-                event.preventDefault();
-                event.stopPropagation();
-                setShowHeaderFileMenu(false);
-                headerFileMenuTriggerRef.current?.focus();
-              }
-            }}
           >
             <button
               ref={headerFileMenuTriggerRef}
