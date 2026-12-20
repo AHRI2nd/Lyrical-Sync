@@ -12,6 +12,7 @@ let youtubeRequestSequence = 0;
 export function useYouTubeLoad(setAudioPath: (path: string) => void) {
   const { ytdlpAudioQuality, ytdlpCookiesFile, ytdlpProxy, youtubeMode } = useSettingsStore();
   const proxyAuthUnsupported = useI18nStore((state) => state.t.ytdlpProxyAuthUnsupported);
+  const invalidUrl = useI18nStore((state) => state.t.ytdlpInvalidUrl);
   const cookieFileReselectRequired = useI18nStore((state) => state.t.ytdlpCookieFileReselectRequired);
 
   const [ytUrl, setYtUrl] = useState("");
@@ -81,6 +82,8 @@ export function useYouTubeLoad(setAudioPath: (path: string) => void) {
         const message = String(e);
         setYtError(message.includes("YTDLP_AUTH_PROXY_UNSUPPORTED")
           ? proxyAuthUnsupported
+          : message.includes("YTDLP_INVALID_URL")
+            ? invalidUrl
           : message.includes("YTDLP_COOKIE_FILE_SCOPE_REQUIRED")
             ? cookieFileReselectRequired
             : message);

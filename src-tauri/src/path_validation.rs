@@ -52,7 +52,7 @@ pub fn validate_write_path(path: &str) -> Result<PathBuf, String> {
 
 /// Validates a URL for yt-dlp to prevent SSRF attacks
 pub fn validate_ytdlp_url(url: &str) -> Result<(), String> {
-    let parsed = url::Url::parse(url).map_err(|_| "Invalid URL")?;
+    let parsed = url::Url::parse(url).map_err(|_| "YTDLP_INVALID_URL")?;
     
     if parsed.scheme() != "https" {
         return Err("Only HTTPS YouTube URLs are allowed".into());

@@ -637,6 +637,7 @@ export interface Translations {
   ytdlpProxyPlaceholder: string;
   ytdlpProxySave: string;
   ytdlpProxyAuthUnsupported: string;
+  ytdlpInvalidUrl: string;
   ytdlpInfoText: string;
   youtubeUrlPlaceholder: string;
   youtubeDisclaimer: string;
@@ -903,13 +904,13 @@ const ko: Translations = {
   helpAiSteps: [
     { title: "Python 환경 설치", desc: "설정(⚙) → AI 환경 탭에서 내장 Python을 다운로드하고 패키지를 설치합니다." },
     { title: "모델 다운로드", desc: "설정 → AI 모델 탭에서 필수 모델 ctc-mms-300m(1.2 GB)을 다운로드합니다." },
-    { title: "AI 자동 싱크 실행", desc: "가사를 입력한 후 LRC 에디터 상단의 'AI 자동 싱크' 버튼을 클릭합니다. 언어를 선택하면 자동으로 타임스탬프가 생성됩니다." },
+    { title: "AI 자동 싱크 실행", desc: "가사를 입력한 후 LRC 에디터 상단의 'AI 자동 싱크' 버튼을 클릭합니다. 가사 언어를 자동으로 감지해 타임스탬프를 생성합니다." },
     { title: "결과 확인 및 보정", desc: "낮은 상대 점수 배지는 같은 정렬 결과 안에서 점수가 낮다는 뜻이며 확률은 아닙니다. 해당 줄을 확인하고 수동으로 보정하세요. Space 키로 재생 중 실시간 스탬핑도 가능합니다." },
   ],
   helpSpotifySteps: [
     { title: "Client ID 준비", desc: "Spotify Developer Dashboard(developer.spotify.com)에서 앱을 만들고 Redirect URI에 http://127.0.0.1:8888/callback 을 추가합니다." },
     { title: "Client ID 입력", desc: "설정(⚙) → Spotify 탭에서 발급받은 Client ID를 입력하고 저장합니다." },
-    { title: "연결 및 곡 선택", desc: "상단 Spotify 버튼을 클릭해 로그인합니다. 현재 재생 중인 곡을 불러오거나 검색으로 곡을 선택하면 자동으로 Spotify 모드로 전환됩니다." },
+    { title: "연결 및 곡 선택", desc: "헤더의 모드 메뉴에서 Spotify를 선택해 연결합니다. 현재 재생 중인 곡을 불러오거나 검색으로 곡을 선택하면 Spotify 모드로 전환됩니다." },
     { title: "제한 사항", desc: "Spotify 모드에서는 파형 시각화, 배속 조절, AI Sync를 사용할 수 없습니다. Spotify Premium 계정이 필요합니다." },
   ],
   helpYoutubeSteps: [
@@ -1347,6 +1348,7 @@ const ko: Translations = {
   ytdlpProxyPlaceholder: "http://host:port",
   ytdlpProxySave: "저장",
   ytdlpProxyAuthUnsupported: "인증 정보가 포함된 프록시는 지원하지 않습니다. 인증 정보를 제거한 주소를 입력하세요.",
+  ytdlpInvalidUrl: "올바른 YouTube URL을 입력하세요.",
   ytdlpInfoText: "YouTube 영상의 오디오를 임시 파일로 불러와 파형 시각화 및 타임스탬프 작업에 사용합니다.",
   youtubeUrlPlaceholder: "YouTube URL 입력...",
   youtubeDisclaimer: "저작권이 있는 콘텐츠의 다운로드는 거주 국가의 법률과 YouTube 약관의 적용을 받습니다. 본인이 권리를 갖거나 허용된 범위(예: 개인적·비상업적 이용) 내에서만 사용하세요. 사용에 대한 책임은 전적으로 사용자에게 있습니다.",
@@ -1613,13 +1615,13 @@ const en: Translations = {
   helpAiSteps: [
     { title: "Install Python Environment", desc: "Go to Settings(⚙) → AI Environment tab to download the bundled Python and install packages." },
     { title: "Download Model", desc: "Go to Settings → AI Models tab and download the required model ctc-mms-300m (1.2 GB)." },
-    { title: "Run AI Auto Sync", desc: "After entering lyrics, click the 'AI Auto Sync' button at the top of the LRC editor. Select a language and timestamps will be generated automatically." },
+    { title: "Run AI Auto Sync", desc: "After entering lyrics, click the 'AI Auto Sync' button at the top of the LRC editor. It detects the lyric language and generates timestamps automatically." },
     { title: "Review & Correct", desc: "Low relative-score badges identify lines scored lower within this alignment; they are not probabilities. Review those lines and correct timestamps manually. You can also stamp in real time with the Space key during playback." },
   ],
   helpSpotifySteps: [
     { title: "Get a Client ID", desc: "Create an app on the Spotify Developer Dashboard (developer.spotify.com) and add http://127.0.0.1:8888/callback as a Redirect URI." },
     { title: "Enter Client ID", desc: "Go to Settings(⚙) → Spotify tab, enter your Client ID and save." },
-    { title: "Connect & Select a Track", desc: "Click the Spotify button in the header to log in. Load the currently playing track or search for one — the app will switch to Spotify mode automatically." },
+    { title: "Connect & Select a Track", desc: "Choose Spotify from the header's Mode menu to connect. Load the currently playing track or search for one to use Spotify mode." },
     { title: "Limitations", desc: "Waveform, speed control, and AI Sync are unavailable in Spotify mode. Spotify Premium is required." },
   ],
   helpYoutubeSteps: [
@@ -2058,6 +2060,7 @@ const en: Translations = {
   ytdlpProxyPlaceholder: "http://host:port",
   ytdlpProxySave: "Save",
   ytdlpProxyAuthUnsupported: "Proxies with credentials are not supported. Remove the credentials from the proxy URL.",
+  ytdlpInvalidUrl: "Enter a valid YouTube URL.",
   ytdlpInfoText: "Downloads audio from YouTube videos to a temporary file for waveform visualization and timestamp editing.",
   youtubeUrlPlaceholder: "Enter YouTube URL...",
   youtubeDisclaimer: "Downloading copyrighted content is subject to the laws of your country and YouTube's Terms of Service. Use only content you own or are otherwise permitted to use (e.g. personal, non-commercial use). You are solely responsible for your use.",
@@ -2324,13 +2327,13 @@ const ja: Translations = {
   helpAiSteps: [
     { title: "Python環境のインストール", desc: "設定(⚙) → AI環境タブで内蔵Pythonをダウンロードし、パッケージをインストールします。" },
     { title: "モデルのダウンロード", desc: "設定 → AIモデルタブで必須モデル ctc-mms-300m（1.2 GB）をダウンロードします。" },
-    { title: "AI自動シンク実行", desc: "歌詞を入力後、LRCエディタ上部の「AI自動シンク」ボタンをクリックします。言語を選択するとタイムスタンプが自動生成されます。" },
+    { title: "AI自動シンク実行", desc: "歌詞を入力後、LRCエディタ上部の「AI自動シンク」ボタンをクリックします。歌詞の言語を自動判定してタイムスタンプを生成します。" },
     { title: "結果の確認と修正", desc: "低い相対スコアのバッジは、この整列結果の中で相対的に低い行を示し、確率ではありません。該当行を確認して手動で修正してください。再生中にSpaceキーでリアルタイムスタンプも可能です。" },
   ],
   helpSpotifySteps: [
     { title: "Client IDの準備", desc: "Spotify Developer Dashboard（developer.spotify.com）でアプリを作成し、Redirect URIに http://127.0.0.1:8888/callback を追加します。" },
     { title: "Client IDの入力", desc: "設定(⚙) → SpotifyタブでClient IDを入力して保存します。" },
-    { title: "接続と曲の選択", desc: "ヘッダーのSpotifyボタンをクリックしてログインします。再生中の曲を読み込むか検索で選択すると、自動的にSpotifyモードに切り替わります。" },
+    { title: "接続と曲の選択", desc: "ヘッダーのモードメニューからSpotifyを選んで接続します。再生中の曲を読み込むか検索で選択するとSpotifyモードで利用できます。" },
     { title: "制限事項", desc: "Spotifyモードでは波形表示・速度調整・AI Syncは利用できません。Spotify Premiumが必要です。" },
   ],
   helpYoutubeSteps: [
@@ -2768,6 +2771,7 @@ const ja: Translations = {
   ytdlpProxyPlaceholder: "http://host:port",
   ytdlpProxySave: "保存",
   ytdlpProxyAuthUnsupported: "認証情報を含むプロキシには対応していません。URLから認証情報を削除してください。",
+  ytdlpInvalidUrl: "有効なYouTube URLを入力してください。",
   ytdlpInfoText: "YouTube動画の音声を一時ファイルとして読み込み、波形表示とタイムスタンプ編集に使用します。",
   youtubeUrlPlaceholder: "YouTube URLを入力...",
   youtubeDisclaimer: "著作権で保護されたコンテンツのダウンロードは、お住まいの国の法律および YouTube の利用規約の対象となります。ご自身が権利を有するか、許可された範囲（個人的・非商用利用など）でのみ使用してください。使用に関する責任はすべて利用者にあります。",
