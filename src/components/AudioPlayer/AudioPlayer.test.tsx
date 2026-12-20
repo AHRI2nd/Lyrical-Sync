@@ -43,6 +43,7 @@ const { wsHandlers, wsMock, wsMedia, regionsMock, waveSurferCreate, setWaveformV
     getWrapper: () => wrapper,
     getWidth: () => waveformViewportWidth,
     setScroll: vi.fn(),
+    setOptions: vi.fn(),
     registerPlugin: () => regions,
     on: (event: string, cb: (...args: unknown[]) => void) => { handlers[event] = cb; },
     getDuration: () => 100,
@@ -75,7 +76,11 @@ const { wsHandlers, wsMock, wsMedia, regionsMock, waveSurferCreate, setWaveformV
 vi.mock("wavesurfer.js", () => ({
   default: { create: waveSurferCreate },
 }));
-const spectrumCreate = vi.hoisted(() => vi.fn(() => ({ type: "spectrum" })));
+const spectrumCreate = vi.hoisted(() => vi.fn((options: {
+  frequenciesDataUrl?: string;
+  sampleRate?: number;
+  frequencyMax?: number;
+}) => ({ type: "spectrum", options, destroy: vi.fn() })));
 vi.mock("wavesurfer.js/dist/plugins/spectrogram.esm.js", () => ({ default: { create: spectrumCreate } }));
 vi.mock("wavesurfer.js/dist/plugins/regions.esm.js", () => ({
   default: { create: () => regionsMock },
@@ -116,22 +121,27 @@ const playPauseSpy = vi.spyOn(wsMock, "playPause");
 
 function waveformSummaryBuffer(): ArrayBuffer {
   const bins = 4;
-  const bytes = new Uint8Array(40 + bins * 8);
+  const header = 48;
+  const spectrogramBands = 64;
+  const spectrogramFrames = 1;
+  const bytes = new Uint8Array(header + bins * 8 + spectrogramBands * spectrogramFrames);
   const view = new DataView(bytes.buffer);
   bytes.set([76, 83, 87, 70]);
-  view.setUint16(4, 1, false);
-  view.setUint16(6, 40, false);
+  view.setUint16(4, 2, false);
+  view.setUint16(6, header, false);
   view.setUint32(8, 48_000, false);
   bytes[12] = 1;
   view.setBigUint64(16, BigInt(bins * 256), false);
   view.setBigUint64(24, BigInt(Math.floor(bins * 256 * 1e9 / 48_000)), false);
   view.setUint32(32, 256, false);
   view.setUint32(36, bins, false);
+  view.setUint32(40, spectrogramBands, false);
+  view.setUint32(44, spectrogramFrames, false);
   const minima = [0, -0.25, -0.5, 0];
   const maxima = [0, 0.5, 0.25, 0];
   for (let index = 0; index < bins; index++) {
-    view.setFloat32(40 + index * 8, minima[index], false);
-    view.setFloat32(44 + index * 8, maxima[index], false);
+    view.setFloat32(header + index * 8, minima[index], false);
+    view.setFloat32(header + index * 8 + 4, maxima[index], false);
   }
   return bytes.buffer;
 }
@@ -750,9 +760,49 @@ it('reattaches an enabled spectrogram after replacing the audio engine', async (
   const view=render(<AudioPlayer />);
   try {
     await waitFor(()=>expect(spectrumCreate).toHaveBeenCalledTimes(1));
+    expect(wsMock.setOptions).toHaveBeenCalledWith({});
+    const spectrumOptions = spectrumCreate.mock.calls[0]?.[0];
+    expect(spectrumOptions).toMatchObject({
+      sampleRate: 48_000,
+      frequencyMax: 24_000,
+    });
+    expect(spectrumOptions?.frequenciesDataUrl).toMatch(/^blob:/);
     act(()=>useLrcStore.getState().setAudioPath('/spectrogram.mp3'));
     await waitFor(()=>expect(spectrumCreate).toHaveBeenCalledTimes(2));
   } finally { view.unmount(); useSettingsStore.setState({showSpectrogram:false}); }
+});
+
+it("keeps the spectrogram data URL alive until its plugin is destroyed", async () => {
+  const original = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
+  const originalRevoke = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
+  const createObjectURL = vi.fn((_blob: Blob) => "blob:waveform-summary");
+  const revokeObjectURL = vi.fn();
+  Object.defineProperty(URL, "createObjectURL", { configurable: true, value: createObjectURL });
+  Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: revokeObjectURL });
+  spectrumCreate.mockClear();
+  vi.mocked(invoke).mockReset(); mockSuccessfulAudioStream();
+  useSettingsStore.setState({ spotifyMode: false, deviceMode: false, showSpectrogram: true });
+  resetLrc([], null); useLrcStore.getState().setAudioPath("/spectrogram-lifetime.mp3");
+  const view = render(<AudioPlayer />);
+  try {
+    await waitFor(() => expect(spectrumCreate).toHaveBeenCalled());
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    const [blob] = createObjectURL.mock.calls[0] ?? [];
+    expect(blob?.type).toBe("application/json");
+    const channels = JSON.parse(await blob.text()) as number[][][];
+    expect(channels).toHaveLength(1);
+    expect(channels[0]).toHaveLength(1);
+    expect(channels[0]?.[0]).toHaveLength(64);
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+  } finally {
+    view.unmount();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:waveform-summary");
+    if (original) Object.defineProperty(URL, "createObjectURL", original);
+    else Reflect.deleteProperty(URL, "createObjectURL");
+    if (originalRevoke) Object.defineProperty(URL, "revokeObjectURL", originalRevoke);
+    else Reflect.deleteProperty(URL, "revokeObjectURL");
+    useSettingsStore.setState({ showSpectrogram: false });
+  }
 });
 
 it('retains decoded waveform data when only the lyric document changes', async () => {

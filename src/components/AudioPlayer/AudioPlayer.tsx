@@ -12,7 +12,7 @@ import { useSettingsStore } from "../../stores/useSettingsStore";
 import { beginWaveformPreparation, clearWaveform, publishWaveformSummary } from "../../stores/useWaveformStore";
 import { getLinePlaybackRange } from "../../utils/linePlaybackRange";
 import { audioControls } from "../../utils/audioControls";
-import { parseAudioWaveformSummary } from "../../utils/audioWaveformSummary";
+import { parseAudioWaveformSummary, type AudioWaveformSummary } from "../../utils/audioWaveformSummary";
 import { activateSpotifyPlayer } from "../../utils/spotifyPlayer";
 import { formatDisplayTime } from "../../utils/lrcParser";
 import { ServicePlayerPanel } from "../Service/ServicePlayerPanel";
@@ -69,6 +69,11 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
   const [isPlaying, setIsPlayingLocal] = useState(false);
   const [isAudioReady, setIsAudioReady] = useState(false);
   const [duration, setDurationLocal] = useState(0);
+  const [spectrogramData, setSpectrogramData] = useState<{
+    audioPath: string;
+    audioSelection: number;
+    summary: AudioWaveformSummary;
+  } | null>(null);
   const [currentTime, setCurrentTimeLocal] = useState(0);
   const [zoomLevel, setZoomLevel] = useState(50); // 0–100, center=50
   const [volume, setVolume] = useState(1.0);
@@ -329,6 +334,7 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
     // 파일 모드로 돌아오면 다시 쓰도록), 여기서 걸러야 크래시 복구 후 엉뚱한 파일을
     // 다시 로드 시도하는 걸 막을 수 있다.
     clearWaveform();
+    setSpectrogramData(null);
     if (!wsRef.current || isServiceMode || deviceMode) return;
     if (!audioPath) {
       setIsAudioReady(false);
@@ -399,6 +405,7 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
         if (!isCurrentSelection()) return;
 
         publishWaveformSummary(audioPath, summary);
+        setSpectrogramData({ audioPath, audioSelection, summary });
         const ws = wsRef.current;
         if (!ws) return;
         await ws.load(prepared.playbackUrl, [summary.peaks], summary.duration);
@@ -588,20 +595,53 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
   // 끄면 destroy()로 완전히 정리
   useEffect(() => {
     const ws = wsRef.current;
-    if (!ws || !showSpectrogram || !spectrogramContainerRef.current) return;
+    if (!ws || !showSpectrogram || !spectrogramContainerRef.current || !spectrogramData
+      || spectrogramData.audioPath !== audioPath || spectrogramData.audioSelection !== audioSelection) return;
+    const summary = spectrogramData.summary;
     let cancelled = false;
+    let dataUrl: string | null = null;
+    const revokeDataUrl = () => {
+      if (dataUrl) {
+        URL.revokeObjectURL(dataUrl);
+        dataUrl = null;
+      }
+    };
     let plugin: InstanceType<typeof import("wavesurfer.js/dist/plugins/spectrogram.esm.js").default> | null = null;
-    import("wavesurfer.js/dist/plugins/spectrogram.esm.js").then(({ default: SpectrogramPlugin }) => {
-      if (cancelled || wsRef.current !== ws || !spectrogramContainerRef.current) return;
-      plugin = ws.registerPlugin(
-        SpectrogramPlugin.create({ container: spectrogramContainerRef.current, height: 80, labels: false, scale: "mel" })
-      );
-    });
+    try {
+      const rows = Array.from({ length: summary.spectrogramFrames }, (_, frame) => {
+        const start = frame * summary.spectrogramBands;
+        return Array.from(summary.spectrogram.subarray(start, start + summary.spectrogramBands));
+      });
+      dataUrl = URL.createObjectURL(new Blob([JSON.stringify([rows])], { type: "application/json" }));
+      import("wavesurfer.js/dist/plugins/spectrogram.esm.js").then(({ default: SpectrogramPlugin }) => {
+        if (cancelled || wsRef.current !== ws || !spectrogramContainerRef.current || !dataUrl) return;
+        plugin = ws.registerPlugin(SpectrogramPlugin.create({
+          container: spectrogramContainerRef.current,
+          height: 80,
+          labels: false,
+          scale: "mel",
+          frequenciesDataUrl: dataUrl,
+          sampleRate: summary.sampleRate,
+          frequencyMax: summary.sampleRate / 2,
+        }));
+        // Custom streamed audio is loaded with precomputed peaks, so WaveSurfer
+        // has no decoded AudioBuffer and the plugin skips its initial render.
+        // Force the renderer's normal redraw after the plugin subscribes.
+        ws.setOptions({});
+      }).catch(() => {
+        if (!cancelled) toast.error(useI18nStore.getState().t.toast.spectrogramFailed);
+        revokeDataUrl();
+      });
+    } catch {
+      toast.error(useI18nStore.getState().t.toast.spectrogramFailed);
+      revokeDataUrl();
+    }
     return () => {
       cancelled = true;
       plugin?.destroy();
+      revokeDataUrl();
     };
-  }, [showSpectrogram, audioPath, audioSelection, spotifyMode, deviceMode]);
+  }, [showSpectrogram, audioPath, audioSelection, spotifyMode, deviceMode, spectrogramData]);
 
   const togglePlay = useCallback(() => {
     const ws = wsRef.current;

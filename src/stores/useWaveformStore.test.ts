@@ -12,6 +12,9 @@ function summary(value: number): AudioWaveformSummary {
     minima: new Float32Array([value]),
     maxima: new Float32Array([value]),
     peaks: new Float32Array([value]),
+    spectrogram: new Uint8Array(64),
+    spectrogramFrames: 1,
+    spectrogramBands: 64,
   };
 }
 afterEach(clearWaveform);
