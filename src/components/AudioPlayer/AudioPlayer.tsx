@@ -694,7 +694,7 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
           when switching back from Spotify mode. Hide with display:none instead. */}
       <div
         ref={containerRef}
-        className="ls-player-waveform w-full overflow-hidden bg-transparent border-b border-[var(--ls-border-subtle)] cursor-pointer"
+        className={`ls-player-waveform w-full overflow-hidden bg-transparent border-b border-[var(--ls-border-subtle)] ${audioPath ? "cursor-pointer" : "cursor-default"}`}
         style={{ minHeight: 100, display: (isServiceMode || deviceMode || viewMode === "bar") ? "none" : "" }}
       />
       <div

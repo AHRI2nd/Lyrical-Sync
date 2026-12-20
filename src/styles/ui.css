@@ -107,7 +107,7 @@
     min-height: 2rem;
     min-width: 0;
     padding: 0.3125rem 0.5rem;
-    border: 1px solid var(--ls-border-subtle);
+    border: 1px solid var(--ls-border-input);
     border-radius: 0.3125rem;
     color: var(--ls-text);
     background: var(--ls-control);
