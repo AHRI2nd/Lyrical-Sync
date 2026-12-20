@@ -13,6 +13,7 @@ export function HistoryPanel() {
   const trigger = useRef<HTMLButtonElement>(null);
   const historyId = useId();
   const { t } = useI18nStore();
+  const language = useI18nStore((s) => s.language);
   const { _history, _future, jumpToHistory } = useLrcStore(
     useShallow((s) => ({
       _history: s._history, _future: s._future, jumpToHistory: s.jumpToHistory,
@@ -93,7 +94,7 @@ export function HistoryPanel() {
               <span className="truncate">{row.label}</span>
               {!row.isCurrent && (
                 <span className="text-[10px] text-[var(--ls-text-secondary)] shrink-0 tabular-nums">
-                  {new Date(row.timestamp).toLocaleTimeString()}
+                  {new Date(row.timestamp).toLocaleTimeString(language)}
                 </span>
               )}
             </button>

@@ -317,6 +317,7 @@ function ResultRow({
       <div className="flex items-center gap-1.5 shrink-0">
         <button
           onClick={onPreview}
+          aria-label={`${t.lrclib.preview}: ${r.trackName || "—"} — ${r.artistName || "—"}`}
           disabled={!hasLyrics}
           className="ls-button text-xs disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
@@ -324,6 +325,7 @@ function ResultRow({
         </button>
         <button
           onClick={onConfirm}
+          aria-label={`${t.lrclib.confirm}: ${r.trackName || "—"} — ${r.artistName || "—"}`}
           disabled={!hasLyrics || applying}
           className="ls-button text-xs bg-[var(--ls-primary)] hover:bg-[var(--ls-selection)] disabled:opacity-40 disabled:cursor-not-allowed text-white transition-colors ls-button--primary"
         >
