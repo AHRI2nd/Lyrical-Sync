@@ -14,6 +14,7 @@ import { detectAlignmentLanguage } from "../../utils/detectAlignmentLanguage";
 import { audioControls } from "../../utils/audioControls";
 import { serviceControls } from "../../utils/serviceControls";
 import { deviceControls } from "../../utils/deviceControls";
+import { toast } from "../../stores/useToastStore";
 import { MODEL_DEFS } from "../../utils/modelDefs";
 import { checkModelFiles } from "../../utils/modelInventory";
 import { localizeAiSyncError, localizeAiSyncNotice } from "../../utils/aiSyncMessages";
@@ -477,6 +478,12 @@ export function LrcEditor({ onPreview, onOpenShortcuts }: { onPreview: () => voi
     }
     const parsed = parseTimestampInput(editTsValue.trim());
     const current = line.timestamp;
+    if (editTsValue.trim() && parsed === null) {
+      toast.error(useI18nStore.getState().t.timestampInputInvalid);
+      tsEditSession.current = null;
+      setEditingTsId(null);
+      return;
+    }
     if (parsed !== null && current !== undefined && parsed !== current && (current == null || editTsValue.trim() !== formatDisplayTime(current))) {
       updateLine(id, { timestamp: parsed });
     }
