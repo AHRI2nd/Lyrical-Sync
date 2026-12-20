@@ -56,8 +56,9 @@ export function TransportControls({
   }, [showMore]);
 
   return (
-    // relative를 행 전체에 두어 팝오버가 좁은 카드 폭(우측 정렬) 안에 들어오게 함
-    <div className="ls-transport relative flex items-center gap-1" ref={moreRef}>
+    // Keep the popover in layout so it cannot cover the controls below.
+    <div className="relative flex flex-col" ref={moreRef}>
+      <div className="ls-transport flex items-center gap-1">
       <CtrlBtn onClick={stopAndReset} title={t.tooltipStop}>
         <StopIcon />
       </CtrlBtn>
@@ -90,14 +91,17 @@ export function TransportControls({
       >
         <MoreIcon />
       </CtrlBtn>
+      </div>
       {showMore && (
-        <MorePopover
-          t={t}
-          id={moreId}
-          isLooping={isLooping} onToggleLoop={onToggleLoop}
-          showMarkers={showMarkers} onToggleMarkers={onToggleMarkers}
-          showSpectrogram={showSpectrogram} onToggleSpectrogram={onToggleSpectrogram}
-        />
+        <div className="mt-2 flex justify-end">
+          <MorePopover
+            t={t}
+            id={moreId}
+            isLooping={isLooping} onToggleLoop={onToggleLoop}
+            showMarkers={showMarkers} onToggleMarkers={onToggleMarkers}
+            showSpectrogram={showSpectrogram} onToggleSpectrogram={onToggleSpectrogram}
+          />
+        </div>
       )}
     </div>
   );

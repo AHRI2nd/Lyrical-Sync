@@ -15,7 +15,7 @@ export function MorePopover({
   onToggleSpectrogram: () => void;
 }) {
   return (
-    <div id={id} role="group" aria-label={t.playerMore} className="absolute right-0 top-full mt-2 z-40 w-56 bg-[var(--ls-control)] border border-[var(--ls-border-subtle)] rounded-xl shadow-2xl p-3 flex flex-col gap-2.5">
+    <div id={id} role="group" aria-label={t.playerMore} className="w-56 max-w-full bg-[var(--ls-control)] border border-[var(--ls-border-subtle)] rounded-xl shadow-2xl p-3 flex flex-col gap-2.5">
       <div className="flex items-center justify-between">
         <span className="text-xs text-[var(--ls-text-secondary)]">{t.tooltipLoop}</span>
         <button onClick={onToggleLoop} className={`ls-button ls-button--compact ls-button--icon-compact ${popToggleCls(isLooping)}`} title={t.tooltipLoop} aria-label={t.tooltipLoop} aria-pressed={isLooping}>

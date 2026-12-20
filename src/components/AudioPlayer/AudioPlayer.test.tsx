@@ -410,6 +410,19 @@ describe("AudioPlayer — local audio loading", () => {
     }
   });
 
+  it("keeps the More menu in layout so it cannot cover the audio controls", () => {
+    resetLrc([], null);
+    const t = useI18nStore.getState().t;
+    const view = render(<AudioPlayer />);
+    fireEvent.click(view.getByRole("button", { name: t.playerMore }));
+
+    const menu = view.getByRole("group", { name: t.playerMore });
+    const openAudioControls = view.getByRole("button", { name: t.openAudio }).closest(".ls-audio-open-controls");
+    expect(menu.className).not.toContain("absolute");
+    expect(openAudioControls).not.toBeNull();
+    expect(menu.compareDocumentPosition(openAudioControls!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("streams MP3 through WaveSurfer with bounded native peaks", async () => {
     resetLrc([], null);
     useLrcStore.setState({ audioPath: "/music/song.mp3" });
