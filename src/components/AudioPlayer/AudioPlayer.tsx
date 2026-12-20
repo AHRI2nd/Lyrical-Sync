@@ -694,9 +694,15 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
           when switching back from Spotify mode. Hide with display:none instead. */}
       <div
         ref={containerRef}
-        className={`ls-player-waveform w-full overflow-hidden bg-transparent border-b border-[var(--ls-border-subtle)] ${audioPath ? "cursor-pointer" : "cursor-default"}`}
+        className={`ls-player-waveform relative w-full overflow-hidden bg-transparent border-b border-[var(--ls-border-subtle)] ${audioPath ? "cursor-pointer" : "cursor-default"}`}
         style={{ minHeight: 100, display: (isServiceMode || deviceMode || viewMode === "bar") ? "none" : "" }}
-      />
+      >
+        {!audioPath && !isServiceMode && !deviceMode && viewMode !== "bar" && (
+          <span className="absolute inset-0 flex items-center justify-center text-xs text-[var(--ls-text-secondary)] pointer-events-none">
+            {t.noAudioShort}
+          </span>
+        )}
+      </div>
       <div
         ref={spectrogramContainerRef}
         className="w-full rounded-lg overflow-hidden bg-[var(--ls-control)]"
