@@ -3,7 +3,7 @@ import { useLrcStore } from "../../stores/useLrcStore";
 import { useShallow } from "zustand/react/shallow";
 import { useI18nStore } from "../../stores/useI18nStore";
 import { isComposingKeyEvent } from "../../utils/keybindings";
-import { ChevronDownIcon } from "./icons";
+import { HistoryIcon } from "./icons";
 
 // Undo/redo 스택(_history/_future)을 하나의 타임라인으로 보여주고 임의 시점으로 점프.
 // LangDropdown.tsx와 동일한 바깥 클릭 닫힘 패턴.
@@ -71,9 +71,9 @@ export function HistoryPanel() {
         aria-label={t.historyPanelTitle}
         aria-expanded={open}
         aria-controls={historyId}
-        className="ls-button w-6 h-8 flex items-center justify-center rounded-lg text-[var(--ls-text-secondary)] hover:bg-[var(--ls-control)] hover:text-white transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+        className="ls-button w-8 h-8 flex items-center justify-center rounded-lg text-[var(--ls-text-secondary)] hover:bg-[var(--ls-control)] hover:text-white transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
       >
-        <ChevronDownIcon />
+        <HistoryIcon />
       </button>
       {open && (
         <div id={historyId} role="group" aria-label={t.historyPanelTitle} className="absolute left-0 top-full mt-1 bg-[var(--ls-control)] border border-[var(--ls-border-subtle)] rounded-lg shadow-xl z-50 overflow-hidden py-1 min-w-[220px] max-h-80 overflow-y-auto">
