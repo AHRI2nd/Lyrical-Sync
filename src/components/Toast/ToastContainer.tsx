@@ -43,7 +43,7 @@ export function ToastContainer() {
 
   return (
     <div 
-      className="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none"
+      className="fixed top-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none"
       onKeyDown={handleKeyDown}
       tabIndex={toasts.length > 0 ? 0 : undefined}
       role="region"
