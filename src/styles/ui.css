@@ -231,6 +231,7 @@
     outline: 2px solid var(--ls-accent);
     outline-offset: 2px;
   }
+  input.ls-lyric-input:not(:focus) { text-overflow: ellipsis; }
   .ls-line-time .ls-nudge { width: 1.75rem; height: 1.75rem; border-radius: 50%; padding: 0; background: var(--ls-canvas); }
   .ls-line-time .ls-nudge:hover:not(:disabled) { background: var(--ls-control); }
   .ls-time-input, .ls-time-button { height: 2rem; min-height: 2rem; text-align: center; border-color: var(--ls-border-input); }
