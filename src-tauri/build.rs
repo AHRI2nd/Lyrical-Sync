@@ -1,6 +1,6 @@
 fn main() {
     // Tauri CLI 2.x forwards this deprecated variable to Cargo. The project config below is
-    // the canonical setting, so remove the legacy override before tauri-build reads the config.
+    // the canonical setting, so remove the legacy override before tauri-build reads its attributes.
     std::env::remove_var("STATIC_VCRUNTIME");
 
     let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
