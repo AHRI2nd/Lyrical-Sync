@@ -574,7 +574,13 @@ mod tests {
                     .contains("code=new"));
                 assert!(old_rx.try_recv().is_err());
                 server.cancel().await;
-                assert!(TcpListener::bind(address).await.is_ok());
+                drop(_idle);
+                let rebound = server
+                    .start(&address.to_string(), STATE.into(), |_| {})
+                    .await
+                    .unwrap();
+                assert_eq!(rebound, address);
+                server.cancel().await;
             }
         });
     }
