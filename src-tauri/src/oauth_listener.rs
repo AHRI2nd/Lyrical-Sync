@@ -1,7 +1,8 @@
 //! Bounded loopback OAuth transport. Callback authentication precedes event delivery.
-use std::io;
 use std::future::Future;
+use std::io;
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -15,6 +16,62 @@ struct Run {
 }
 pub struct OAuthServer {
     active: Mutex<Option<Run>>,
+    start_cancellation: StartCancellation,
+}
+
+struct StartCancellation {
+    requested: AtomicBool,
+    notify: tokio::sync::Notify,
+}
+
+impl StartCancellation {
+    const fn new() -> Self {
+        Self {
+            requested: AtomicBool::new(false),
+            notify: tokio::sync::Notify::const_new(),
+        }
+    }
+
+    fn reset(&self) {
+        self.requested.store(false, Ordering::Release);
+    }
+
+    fn request(&self) {
+        self.requested.store(true, Ordering::Release);
+        self.notify.notify_waiters();
+    }
+
+    fn is_requested(&self) -> bool {
+        self.requested.load(Ordering::Acquire)
+    }
+
+    async fn wait_for_retry(&self, delay: Duration) -> io::Result<()> {
+        let notified = self.notify.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if self.is_requested() {
+            return Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "OAuth listener start was cancelled",
+            ));
+        }
+        tokio::select! {
+            _ = &mut notified => Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "OAuth listener start was cancelled",
+            )),
+            _ = tokio::time::sleep(delay) => {
+                if self.is_requested() {
+                    Err(io::Error::new(
+                        io::ErrorKind::Interrupted,
+                        "OAuth listener start was cancelled",
+                    ))
+                } else {
+                    Ok(())
+                }
+            }
+        }
+    }
 }
 
 const WINDOWS_BIND_RETRY_DELAYS: &[Duration] = &[
@@ -25,18 +82,28 @@ const WINDOWS_BIND_RETRY_DELAYS: &[Duration] = &[
     Duration::from_millis(800),
 ];
 
-async fn bind_with_retry<F, Fut>(mut bind: F, retry_delays: &[Duration]) -> io::Result<TcpListener>
+async fn bind_with_retry<F, Fut>(
+    mut bind: F,
+    retry_delays: &[Duration],
+    cancellation: &StartCancellation,
+) -> io::Result<TcpListener>
 where
     F: FnMut() -> Fut,
     Fut: Future<Output = io::Result<TcpListener>>,
 {
     for attempt in 0..=retry_delays.len() {
+        if cancellation.is_requested() {
+            return Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "OAuth listener start was cancelled",
+            ));
+        }
         match bind().await {
             Ok(listener) => return Ok(listener),
             Err(error)
                 if error.kind() == io::ErrorKind::AddrInUse && attempt < retry_delays.len() =>
             {
-                tokio::time::sleep(retry_delays[attempt]).await;
+                cancellation.wait_for_retry(retry_delays[attempt]).await?;
             }
             Err(error) => return Err(error),
         }
@@ -48,9 +115,11 @@ impl OAuthServer {
     pub const fn new() -> Self {
         Self {
             active: Mutex::const_new(None),
+            start_cancellation: StartCancellation::new(),
         }
     }
     pub async fn cancel(&self) {
+        self.start_cancellation.request();
         let mut active = self.active.lock().await;
         if let Some(run) = active.take() {
             let _ = run.cancel.send(());
@@ -74,6 +143,7 @@ impl OAuthServer {
             ));
         }
         let mut active = self.active.lock().await;
+        self.start_cancellation.reset();
         if let Some(run) = active.take() {
             let _ = run.cancel.send(());
             let _ = run.task.await;
@@ -89,6 +159,7 @@ impl OAuthServer {
                 async move { TcpListener::bind(address).await }
             },
             retry_delays,
+            &self.start_cancellation,
         )
         .await?;
         let address = listener.local_addr()?;
@@ -227,6 +298,7 @@ mod tests {
                     }
                 },
                 &[Duration::ZERO, Duration::ZERO],
+                &StartCancellation::new(),
             )
             .await
             .unwrap();
@@ -246,6 +318,7 @@ mod tests {
                     async { Err(io::Error::from(io::ErrorKind::PermissionDenied)) }
                 },
                 &[Duration::ZERO, Duration::ZERO],
+                &StartCancellation::new(),
             )
             .await
             .unwrap_err();
@@ -265,11 +338,59 @@ mod tests {
                     async { Err(io::Error::from(io::ErrorKind::AddrInUse)) }
                 },
                 &[Duration::ZERO, Duration::ZERO, Duration::ZERO],
+                &StartCancellation::new(),
             )
             .await
             .unwrap_err();
             assert_eq!(error.kind(), io::ErrorKind::AddrInUse);
             assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 4);
+        });
+    }
+
+    #[test]
+    fn bind_retry_wait_is_cancelled_without_waiting_for_the_delay() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let cancellation = Arc::new(StartCancellation::new());
+            let cancel_signal = cancellation.clone();
+            let attempts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let bind_attempts = attempts.clone();
+            let cancel_task = tokio::spawn(async move {
+                tokio::task::yield_now().await;
+                cancel_signal.request();
+            });
+            let error = tokio::time::timeout(
+                Duration::from_secs(1),
+                bind_with_retry(
+                    move || {
+                        bind_attempts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        async { Err(io::Error::from(io::ErrorKind::AddrInUse)) }
+                    },
+                    &[Duration::from_secs(30)],
+                    &cancellation,
+                ),
+            )
+            .await
+            .expect("cancel did not interrupt the retry delay")
+            .unwrap_err();
+            cancel_task.await.unwrap();
+            assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+            assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 1);
+        });
+    }
+
+    #[test]
+    fn an_externally_occupied_port_returns_addr_in_use_after_retries() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let occupied = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = occupied.local_addr().unwrap();
+            let server = OAuthServer::new();
+            let error = server
+                .start(&address.to_string(), STATE.into(), |_| {})
+                .await
+                .unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::AddrInUse);
+            server.cancel().await;
+            drop(occupied);
         });
     }
 
@@ -401,40 +522,42 @@ mod tests {
     #[test]
     fn retry_cancels_the_previous_login_and_rebinds_the_port() {
         tokio::runtime::Runtime::new().unwrap().block_on(async {
-            let server = OAuthServer::new();
-            let (old_tx, mut old_rx) = tokio::sync::oneshot::channel();
-            let address = server
-                .start("127.0.0.1:0", STATE.into(), move |url| {
-                    let _ = old_tx.send(url);
-                })
-                .await
-                .unwrap();
-            let _idle = tokio::net::TcpStream::connect(address).await.unwrap();
-            let (new_tx, new_rx) = tokio::sync::oneshot::channel();
-            server
-                .start(
-                    &address.to_string(),
-                    "fedcba9876543210fedcba9876543210".into(),
-                    move |url| {
-                        let _ = new_tx.send(url);
-                    },
+            for _ in 0..10 {
+                let server = OAuthServer::new();
+                let (old_tx, mut old_rx) = tokio::sync::oneshot::channel();
+                let address = server
+                    .start("127.0.0.1:0", STATE.into(), move |url| {
+                        let _ = old_tx.send(url);
+                    })
+                    .await
+                    .unwrap();
+                let _idle = tokio::net::TcpStream::connect(address).await.unwrap();
+                let (new_tx, new_rx) = tokio::sync::oneshot::channel();
+                server
+                    .start(
+                        &address.to_string(),
+                        "fedcba9876543210fedcba9876543210".into(),
+                        move |url| {
+                            let _ = new_tx.send(url);
+                        },
+                    )
+                    .await
+                    .unwrap();
+                send(address, &format!("/callback?code=old&state={STATE}")).await;
+                send(
+                    address,
+                    "/callback?code=new&state=fedcba9876543210fedcba9876543210",
                 )
-                .await
-                .unwrap();
-            send(address, &format!("/callback?code=old&state={STATE}")).await;
-            send(
-                address,
-                "/callback?code=new&state=fedcba9876543210fedcba9876543210",
-            )
-            .await;
-            assert!(tokio::time::timeout(Duration::from_secs(1), new_rx)
-                .await
-                .unwrap()
-                .unwrap()
-                .contains("code=new"));
-            assert!(old_rx.try_recv().is_err());
-            server.cancel().await;
-            assert!(TcpListener::bind(address).await.is_ok());
+                .await;
+                assert!(tokio::time::timeout(Duration::from_secs(1), new_rx)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .contains("code=new"));
+                assert!(old_rx.try_recv().is_err());
+                server.cancel().await;
+                assert!(TcpListener::bind(address).await.is_ok());
+            }
         });
     }
 }
