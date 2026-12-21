@@ -1,4 +1,8 @@
 fn main() {
+    // Tauri CLI 2.x forwards this deprecated variable to Cargo. The project config below is
+    // the canonical setting, so remove the legacy override before tauri-build reads the config.
+    std::env::remove_var("STATIC_VCRUNTIME");
+
     let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     let arch = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
     assert!(os != "macos" || arch == "aarch64", "Lyrical Sync supports Apple Silicon Macs only; Intel macOS is unsupported.");
@@ -59,5 +63,6 @@ fn main() {
         tauri_build::Attributes::new()
             .capabilities_path_pattern("./capabilities/**/*")
             .app_manifest(tauri_build::AppManifest::new().commands(commands))
+            .windows_attributes(tauri_build::WindowsAttributes::new().static_vc_runtime(true))
     ).unwrap()
 }
