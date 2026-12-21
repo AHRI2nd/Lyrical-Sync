@@ -1,5 +1,6 @@
 //! Bounded loopback OAuth transport. Callback authentication precedes event delivery.
 use std::io;
+use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,6 +16,34 @@ struct Run {
 pub struct OAuthServer {
     active: Mutex<Option<Run>>,
 }
+
+const WINDOWS_BIND_RETRY_DELAYS: &[Duration] = &[
+    Duration::from_millis(50),
+    Duration::from_millis(100),
+    Duration::from_millis(200),
+    Duration::from_millis(400),
+    Duration::from_millis(800),
+];
+
+async fn bind_with_retry<F, Fut>(mut bind: F, retry_delays: &[Duration]) -> io::Result<TcpListener>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = io::Result<TcpListener>>,
+{
+    for attempt in 0..=retry_delays.len() {
+        match bind().await {
+            Ok(listener) => return Ok(listener),
+            Err(error)
+                if error.kind() == io::ErrorKind::AddrInUse && attempt < retry_delays.len() =>
+            {
+                tokio::time::sleep(retry_delays[attempt]).await;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    unreachable!("bind retry loop always returns on success or final error")
+}
+
 impl OAuthServer {
     pub const fn new() -> Self {
         Self {
@@ -49,7 +78,19 @@ impl OAuthServer {
             let _ = run.cancel.send(());
             let _ = run.task.await;
         }
-        let listener = TcpListener::bind(address).await?;
+        let retry_delays = if cfg!(windows) {
+            WINDOWS_BIND_RETRY_DELAYS
+        } else {
+            &[]
+        };
+        let listener = bind_with_retry(
+            || {
+                let address = address.to_owned();
+                async move { TcpListener::bind(address).await }
+            },
+            retry_delays,
+        )
+        .await?;
         let address = listener.local_addr()?;
         let (cancel, cancellation) = oneshot::channel();
         let task = tokio::spawn(async move {
@@ -168,6 +209,69 @@ async fn wait_callback(
 mod tests {
     use super::*;
     const STATE: &str = "0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn bind_retries_addr_in_use_then_succeeds() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let attempts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let bind_attempts = attempts.clone();
+            let listener = bind_with_retry(
+                move || {
+                    let attempt = bind_attempts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    async move {
+                        if attempt < 2 {
+                            Err(io::Error::from(io::ErrorKind::AddrInUse))
+                        } else {
+                            TcpListener::bind("127.0.0.1:0").await
+                        }
+                    }
+                },
+                &[Duration::ZERO, Duration::ZERO],
+            )
+            .await
+            .unwrap();
+            assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 3);
+            assert!(listener.local_addr().is_ok());
+        });
+    }
+
+    #[test]
+    fn bind_does_not_retry_non_addr_in_use_errors() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let attempts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let bind_attempts = attempts.clone();
+            let error = bind_with_retry(
+                move || {
+                    bind_attempts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    async { Err(io::Error::from(io::ErrorKind::PermissionDenied)) }
+                },
+                &[Duration::ZERO, Duration::ZERO],
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+            assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 1);
+        });
+    }
+
+    #[test]
+    fn bind_returns_addr_in_use_after_the_retry_limit() {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let attempts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let bind_attempts = attempts.clone();
+            let error = bind_with_retry(
+                move || {
+                    bind_attempts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    async { Err(io::Error::from(io::ErrorKind::AddrInUse)) }
+                },
+                &[Duration::ZERO, Duration::ZERO, Duration::ZERO],
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::AddrInUse);
+            assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 4);
+        });
+    }
 
     #[test]
     fn expiry_releases_the_specific_listener() {
