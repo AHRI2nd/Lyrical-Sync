@@ -458,6 +458,18 @@ mod tests {
         response
     }
 
+    async fn send_stale_callback(address: std::net::SocketAddr, target: &str) -> Vec<u8> {
+        let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+        stream.write_all(request(target).as_bytes()).await.unwrap();
+        let mut response = Vec::new();
+        match stream.read_to_end(&mut response).await {
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::ConnectionReset => {}
+            Err(error) => panic!("stale callback response failed unexpectedly: {error}"),
+        }
+        response
+    }
+
     #[test]
     fn idle_and_unrelated_connections_do_not_consume_the_callback() {
         tokio::runtime::Runtime::new().unwrap().block_on(async {
@@ -543,7 +555,13 @@ mod tests {
                     )
                     .await
                     .unwrap();
-                send(address, &format!("/callback?code=old&state={STATE}")).await;
+                let old_response =
+                    send_stale_callback(address, &format!("/callback?code=old&state={STATE}")).await;
+                if !old_response.is_empty() {
+                    assert!(String::from_utf8(old_response)
+                        .unwrap()
+                        .starts_with("HTTP/1.1 400"));
+                }
                 send(
                     address,
                     "/callback?code=new&state=fedcba9876543210fedcba9876543210",
