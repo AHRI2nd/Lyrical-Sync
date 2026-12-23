@@ -217,7 +217,6 @@ export interface Translations {
   tooltipStop: string;
   tooltipLoop: string;
   tooltipMarkers: string;
-  tooltipSpectrogram: string;
   playerMore: string;
   playerSpeed: string;
   tooltipSpeedDown: string;
@@ -431,7 +430,6 @@ export interface Translations {
     invalidTimestamp: string;
     recoveryFailed: string;
     runtimeFailed: string;
-    spectrogramFailed: string;
     openFailed: string;
     recentFilesClearFailed: string;
     lyricResourceLimit: string;
@@ -938,8 +936,7 @@ const ko: Translations = {
   tooltipStop: "[6] 처음으로",
   tooltipLoop: "반복재생",
   tooltipMarkers: "가사 마커 표시",
-  tooltipSpectrogram: "스펙트로그램 표시",
-  playerMore: "더보기 (반복·마커·스펙트로그램)",
+  playerMore: "더보기 (반복·마커)",
   playerSpeed: "배속",
   tooltipSpeedDown: "배속 감소",
   tooltipSpeedUp: "배속 증가",
@@ -1146,7 +1143,6 @@ const ko: Translations = {
     lrcReservedTagConflict: "알 수 없는 값을 가진 예약 LRC 태그를 안전하게 교체할 수 없습니다. 태그 값을 확인한 뒤 다시 저장하세요.",
     invalidTimestamp: "시간 값이 너무 크거나 유효하지 않아 변경을 적용하지 않았습니다.",
     runtimeFailed: "오류가 발생했습니다. 현재 작업을 저장한 뒤 다시 시도해 주세요.",
-    spectrogramFailed: "스펙트로그램을 만들지 못했습니다. 다른 오디오 파일이나 더 긴 파일로 다시 시도하세요.",
     recoveryFailed: "복구 사본을 저장할 수 없습니다. 작업을 파일로 저장해 주세요.",
     openFailed: "파일을 열지 못했습니다",
     recentFilesClearFailed: "최근 파일 접근 권한을 지우지 못했습니다. 최근 파일 목록은 유지했습니다.",
@@ -1651,8 +1647,7 @@ const en: Translations = {
   tooltipStop: "[6] Reset",
   tooltipLoop: "Loop",
   tooltipMarkers: "Show lyric markers",
-  tooltipSpectrogram: "Show spectrogram",
-  playerMore: "More (loop · markers · spectrogram)",
+  playerMore: "More (loop · markers)",
   playerSpeed: "Speed",
   tooltipSpeedDown: "Slower",
   tooltipSpeedUp: "Faster",
@@ -1860,7 +1855,6 @@ const en: Translations = {
     lrcReservedTagConflict: "A reserved LRC tag has an unknown value and cannot be replaced safely. Review the tag before saving.",
     invalidTimestamp: "The time value is invalid or too large. No changes were applied.",
     runtimeFailed: "An error occurred. Save your current work before trying again.",
-    spectrogramFailed: "The spectrogram could not be generated. Try a different or longer audio file.",
     recoveryFailed: "Cannot save a recovery copy. Please save your work to a file.",
     openFailed: "Couldn't open file",
     recentFilesClearFailed: "Could not clear recent file access grants. Recent Files were kept.",
@@ -2365,8 +2359,7 @@ const ja: Translations = {
   tooltipStop: "[6] 最初へ",
   tooltipLoop: "リピート",
   tooltipMarkers: "歌詞マーカー表示",
-  tooltipSpectrogram: "スペクトログラム表示",
-  playerMore: "その他（リピート・マーカー・スペクトログラム）",
+  playerMore: "その他（リピート・マーカー）",
   playerSpeed: "再生速度",
   tooltipSpeedDown: "遅くする",
   tooltipSpeedUp: "速くする",
@@ -2573,7 +2566,6 @@ const ja: Translations = {
     lrcReservedTagConflict: "値が不明な予約済みLRCタグを安全に置き換えられません。タグを確認してから保存してください。",
     invalidTimestamp: "時刻が無効か大きすぎるため、変更を適用しませんでした。",
     runtimeFailed: "エラーが発生しました。作業を保存してから再試行してください。",
-    spectrogramFailed: "スペクトログラムを生成できませんでした。別の音声ファイル、または長いファイルをお試しください。",
     recoveryFailed: "復元用コピーを保存できません。作業をファイルに保存してください。",
     openFailed: "ファイルを開けませんでした",
     recentFilesClearFailed: "最近使ったファイルのアクセス権を削除できませんでした。履歴は保持されています。",

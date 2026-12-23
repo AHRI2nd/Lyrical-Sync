@@ -2,12 +2,9 @@ import type { WaveformEnvelope, WaveformSource } from "./waveformEnvelope";
 
 export const AUDIO_WAVEFORM_BLOCK_FRAMES = 256;
 export const MAX_AUDIO_WAVEFORM_BINS = 1_048_576;
-export const AUDIO_SPECTROGRAM_BANDS = 64;
-const SPECTROGRAM_FRAMES_PER_SECOND = 4;
-const MAX_AUDIO_DURATION_SECONDS = 4 * 60 * 60;
-const MAX_AUDIO_SPECTROGRAM_BYTES = MAX_AUDIO_DURATION_SECONDS * SPECTROGRAM_FRAMES_PER_SECOND * AUDIO_SPECTROGRAM_BANDS;
-const HEADER_BYTES = 48;
+const HEADER_BYTES = 40;
 const MAX_AUDIO_PCM_BYTES = 1024 * 1024 * 1024;
+const MAX_AUDIO_DURATION_SECONDS = 4 * 60 * 60;
 
 export interface AudioWaveformSummary {
   sampleRate: number;
@@ -19,16 +16,13 @@ export interface AudioWaveformSummary {
   minima: Float32Array;
   maxima: Float32Array;
   peaks: Float32Array;
-  spectrogram: Uint8Array;
-  spectrogramFrames: number;
-  spectrogramBands: number;
 }
 
 export function parseAudioWaveformSummary(input: ArrayBuffer | Uint8Array): AudioWaveformSummary {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   if (bytes.byteLength < HEADER_BYTES) throw new Error("Invalid waveform summary header");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (view.getUint32(0, false) !== 0x4c535746 || view.getUint16(4, false) !== 2 || view.getUint16(6, false) !== HEADER_BYTES) {
+  if (view.getUint32(0, false) !== 0x4c535746 || view.getUint16(4, false) !== 1 || view.getUint16(6, false) !== HEADER_BYTES) {
     throw new Error("Unsupported waveform summary version");
   }
   const sampleRate = view.getUint32(8, false);
@@ -45,20 +39,14 @@ export function parseAudioWaveformSummary(input: ArrayBuffer | Uint8Array): Audi
   const durationNanos = Number(durationNanosBig);
   const blockFrames = view.getUint32(32, false);
   const binCount = view.getUint32(36, false);
-  const spectrogramBands = view.getUint32(40, false);
-  const spectrogramFrames = view.getUint32(44, false);
   if (sampleRate < 8_000 || sampleRate > 192_000 || channels < 1 || channels > 8 || frameCount === 0
     || durationNanos === 0 || blockFrames !== AUDIO_WAVEFORM_BLOCK_FRAMES || binCount === 0
-    || binCount > MAX_AUDIO_WAVEFORM_BINS || spectrogramBands !== AUDIO_SPECTROGRAM_BANDS) {
+    || binCount > MAX_AUDIO_WAVEFORM_BINS) {
     throw new Error("Invalid waveform summary dimensions");
   }
   const expectedBins = Math.ceil(frameCount / blockFrames);
   const payloadBytes = binCount * 8;
-  const expectedSpectrogramFrames = Math.ceil(frameCount / Math.ceil(sampleRate / SPECTROGRAM_FRAMES_PER_SECOND));
-  const spectrogramBytes = spectrogramFrames * spectrogramBands;
-  if (!Number.isSafeInteger(payloadBytes) || !Number.isSafeInteger(spectrogramBytes)
-    || spectrogramFrames !== expectedSpectrogramFrames || spectrogramBytes > MAX_AUDIO_SPECTROGRAM_BYTES
-    || HEADER_BYTES + payloadBytes + spectrogramBytes !== bytes.byteLength || binCount !== expectedBins) {
+  if (!Number.isSafeInteger(payloadBytes) || HEADER_BYTES + payloadBytes !== bytes.byteLength || binCount !== expectedBins) {
     throw new Error("Invalid waveform summary length");
   }
   const pcmFramesAtWebRate = Math.ceil(frameCount * Math.max(sampleRate, 48_000) / sampleRate);
@@ -73,7 +61,6 @@ export function parseAudioWaveformSummary(input: ArrayBuffer | Uint8Array): Audi
   const minima = new Float32Array(binCount);
   const maxima = new Float32Array(binCount);
   const peaks = new Float32Array(binCount);
-  const spectrogram = new Uint8Array(spectrogramBytes);
   for (let index = 0; index < binCount; index++) {
     const minimum = view.getFloat32(HEADER_BYTES + index * 8, false);
     const maximum = view.getFloat32(HEADER_BYTES + index * 8 + 4, false);
@@ -85,7 +72,6 @@ export function parseAudioWaveformSummary(input: ArrayBuffer | Uint8Array): Audi
     maxima[index] = maximum;
     peaks[index] = Math.abs(minimum) > Math.abs(maximum) ? minimum : maximum;
   }
-  spectrogram.set(bytes.subarray(HEADER_BYTES + payloadBytes));
   return {
     sampleRate,
     channels,
@@ -96,9 +82,6 @@ export function parseAudioWaveformSummary(input: ArrayBuffer | Uint8Array): Audi
     minima,
     maxima,
     peaks,
-    spectrogram,
-    spectrogramFrames,
-    spectrogramBands,
   };
 }
 

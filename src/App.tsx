@@ -291,11 +291,9 @@ function App() {
   useGlobalKeys();
   const hasMacOverlayTitleBar = navigator.platform.toLowerCase().includes("mac");
   useEffect(() => {
-    const report = (event: Event) => {
-      const detail = (event as CustomEvent<unknown>).detail;
+    const report = () => {
       const t = useI18nStore.getState().t.toast;
-      const isSpectrogramFailure = typeof detail === "string" && detail.includes("spectrogram.esm");
-      toast.error(isSpectrogramFailure ? t.spectrogramFailed : t.runtimeFailed);
+      toast.error(t.runtimeFailed);
     };
     window.addEventListener("lyrical-runtime-error", report);
     window.dispatchEvent(new Event("lyrical-runtime-listener-ready"));

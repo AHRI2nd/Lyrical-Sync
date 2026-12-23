@@ -96,8 +96,6 @@ interface SettingsState {
   lyricsFontScale: number;
   /** 글자 동기화 모드에서 글자 아래 시간 마커 표시 */
   showGlyphTimeMarkers: boolean;
-  /** 파형 대신/함께 스펙트로그램 표시 (음높이·배음 구조를 볼 때 유용) */
-  showSpectrogram: boolean;
   /** 가사 줄 입력창에 브라우저 기본 맞춤법 검사 사용 */
   showSpellCheck: boolean;
   /** 각 가사 줄에 2차(번역) 텍스트 보조 입력창 표시 */
@@ -146,7 +144,6 @@ interface SettingsState {
   setHideLrcMetadataWarning: (value: boolean) => void;
   setLyricsFontScale: (v: number) => void;
   setShowGlyphTimeMarkers: (v: boolean) => void;
-  setShowSpectrogram: (v: boolean) => void;
   setShowSpellCheck: (v: boolean) => void;
   setShowTranslationLines: (v: boolean) => void;
   setPreviewFontScale: (v: number) => void;
@@ -242,7 +239,6 @@ export const useSettingsStore = create<SettingsState>()(
       hideLrcMetadataWarning: false,
       lyricsFontScale: 1.0,
       showGlyphTimeMarkers: true,
-      showSpectrogram: false,
       showSpellCheck: false,
       showTranslationLines: false,
       previewFontScale: 1.0,
@@ -273,7 +269,6 @@ export const useSettingsStore = create<SettingsState>()(
       setHideLrcMetadataWarning: (value) => set({ hideLrcMetadataWarning: value }),
       setLyricsFontScale: (v) => set({ lyricsFontScale: v }),
       setShowGlyphTimeMarkers: (v) => set({ showGlyphTimeMarkers: v }),
-      setShowSpectrogram: (v) => set({ showSpectrogram: v }),
       setShowSpellCheck: (v) => { if (typeof v === "boolean") set({ showSpellCheck: v }); },
       setShowTranslationLines: (v) => { if (typeof v === "boolean") set({ showTranslationLines: v }); },
       setPreviewFontScale: (v) => { if (Number.isFinite(v) && v >= .8 && v <= 1.5) set({ previewFontScale: v }); },

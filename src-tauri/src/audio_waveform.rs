@@ -3,13 +3,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(crate) const WAVEFORM_BLOCK_FRAMES: u32 = 256;
 const SUMMARY_MAGIC: &[u8; 4] = b"LSWF";
-const SUMMARY_VERSION: u16 = 2;
-const SUMMARY_HEADER_BYTES: usize = 48;
-const SPECTROGRAM_FFT_SAMPLES: usize = 512;
-const SPECTROGRAM_BANDS: usize = 64;
-const SPECTROGRAM_FRAMES_PER_SECOND: u32 = 4;
-const MAX_SPECTROGRAM_FRAMES: usize = 4 * 60 * 60 * SPECTROGRAM_FRAMES_PER_SECOND as usize;
-const MAX_SPECTROGRAM_BYTES: usize = MAX_SPECTROGRAM_FRAMES * SPECTROGRAM_BANDS;
+const SUMMARY_VERSION: u16 = 1;
+const SUMMARY_HEADER_BYTES: usize = 40;
 const MAX_SUMMARY_BINS: u32 =
     (crate::audio_resource::MAX_AUDIO_PCM_BYTES / 4 / WAVEFORM_BLOCK_FRAMES as u64) as u32;
 const MAX_PACKET_SAMPLES: usize = 192_000 * 8;
@@ -23,9 +18,6 @@ pub(crate) struct WaveformSummary {
     pub block_frames: u32,
     pub minima: Vec<f32>,
     pub maxima: Vec<f32>,
-    pub spectrogram: Vec<u8>,
-    pub spectrogram_frames: u32,
-    pub spectrogram_bands: u32,
 }
 
 struct WaveformAccumulator {
@@ -37,9 +29,6 @@ struct WaveformAccumulator {
     minima: Vec<f32>,
     maxima: Vec<f32>,
     amplitude: f32,
-    spectrogram_next_start: u64,
-    spectrogram_windows: Vec<Vec<f32>>,
-    spectrogram: Vec<u8>,
 }
 
 impl WaveformAccumulator {
@@ -56,11 +45,6 @@ impl WaveformAccumulator {
             minima: Vec::new(),
             maxima: Vec::new(),
             amplitude: 0.0,
-            spectrogram_next_start: 0,
-            spectrogram_windows: (0..channels)
-                .map(|_| Vec::with_capacity(SPECTROGRAM_FFT_SAMPLES))
-                .collect(),
-            spectrogram: Vec::new(),
         })
     }
 
@@ -92,22 +76,6 @@ impl WaveformAccumulator {
                 self.current_maximum = self.current_maximum.max(*sample);
                 self.amplitude = self.amplitude.max(sample.abs());
             }
-            if self.frame_count >= self.spectrogram_next_start {
-                for (window, sample) in self.spectrogram_windows.iter_mut().zip(frame) {
-                    window.push(*sample);
-                }
-                if self.spectrogram_windows[0].len() == SPECTROGRAM_FFT_SAMPLES {
-                    self.finish_spectrogram_window();
-                    self.spectrogram_next_start = self
-                        .spectrogram_next_start
-                        .checked_add(u64::from(
-                            self.sample_rate.div_ceil(SPECTROGRAM_FRAMES_PER_SECOND),
-                        ))
-                        .ok_or_else(|| {
-                            crate::audio_resource::AUDIO_RESOURCE_LIMIT_ERROR.to_string()
-                        })?;
-                }
-            }
             self.frame_count += 1;
             if self.frame_count % u64::from(WAVEFORM_BLOCK_FRAMES) == 0 {
                 self.finish_block();
@@ -123,31 +91,12 @@ impl WaveformAccumulator {
         self.current_maximum = 0.0;
     }
 
-    fn finish_spectrogram_window(&mut self) {
-        let mut combined = [0_u8; SPECTROGRAM_BANDS];
-        for window in &mut self.spectrogram_windows {
-            window.resize(SPECTROGRAM_FFT_SAMPLES, 0.0);
-            for (output, value) in combined
-                .iter_mut()
-                .zip(spectrogram_row(window, self.sample_rate))
-            {
-                *output = (*output).max(value);
-            }
-            window.clear();
-        }
-        self.spectrogram.extend(combined);
-    }
-
     fn finish(mut self) -> Result<WaveformSummary, String> {
         if self.frame_count == 0 {
             return Err(crate::audio_resource::AUDIO_RESOURCE_LIMIT_ERROR.into());
         }
         if self.frame_count % u64::from(WAVEFORM_BLOCK_FRAMES) != 0 {
             self.finish_block();
-        }
-        if self.frame_count > self.spectrogram_next_start && !self.spectrogram_windows[0].is_empty()
-        {
-            self.finish_spectrogram_window();
         }
         crate::audio_resource::validate_web_audio_pcm_frames(
             self.sample_rate,
@@ -178,90 +127,8 @@ impl WaveformAccumulator {
             block_frames: WAVEFORM_BLOCK_FRAMES,
             minima: self.minima,
             maxima: self.maxima,
-            spectrogram_frames: u32::try_from(self.spectrogram.len() / SPECTROGRAM_BANDS)
-                .map_err(|_| crate::audio_resource::AUDIO_RESOURCE_LIMIT_ERROR.to_string())?,
-            spectrogram_bands: SPECTROGRAM_BANDS as u32,
-            spectrogram: self.spectrogram,
         })
     }
-}
-
-fn spectrogram_row(samples: &[f32], sample_rate: u32) -> [u8; SPECTROGRAM_BANDS] {
-    let mut real = [0.0_f64; SPECTROGRAM_FFT_SAMPLES];
-    let mut imaginary = [0.0_f64; SPECTROGRAM_FFT_SAMPLES];
-    for (index, sample) in samples.iter().enumerate().take(SPECTROGRAM_FFT_SAMPLES) {
-        let window = 0.5
-            - 0.5
-                * (2.0 * std::f64::consts::PI * index as f64
-                    / (SPECTROGRAM_FFT_SAMPLES - 1) as f64)
-                    .cos();
-        real[index] = f64::from(*sample) * window;
-    }
-
-    let mut reversed = 0;
-    for index in 1..SPECTROGRAM_FFT_SAMPLES {
-        let mut bit = SPECTROGRAM_FFT_SAMPLES >> 1;
-        while reversed & bit != 0 {
-            reversed ^= bit;
-            bit >>= 1;
-        }
-        reversed ^= bit;
-        if index < reversed {
-            real.swap(index, reversed);
-            imaginary.swap(index, reversed);
-        }
-    }
-
-    let mut width = 2;
-    while width <= SPECTROGRAM_FFT_SAMPLES {
-        let angle = -2.0 * std::f64::consts::PI / width as f64;
-        let step_real = angle.cos();
-        let step_imaginary = angle.sin();
-        for start in (0..SPECTROGRAM_FFT_SAMPLES).step_by(width) {
-            let (mut twiddle_real, mut twiddle_imaginary) = (1.0, 0.0);
-            for offset in 0..(width / 2) {
-                let even = start + offset;
-                let odd = even + width / 2;
-                let product_real = twiddle_real * real[odd] - twiddle_imaginary * imaginary[odd];
-                let product_imaginary =
-                    twiddle_real * imaginary[odd] + twiddle_imaginary * real[odd];
-                real[odd] = real[even] - product_real;
-                imaginary[odd] = imaginary[even] - product_imaginary;
-                real[even] += product_real;
-                imaginary[even] += product_imaginary;
-                (twiddle_real, twiddle_imaginary) = (
-                    twiddle_real * step_real - twiddle_imaginary * step_imaginary,
-                    twiddle_real * step_imaginary + twiddle_imaginary * step_real,
-                );
-            }
-        }
-        width <<= 1;
-    }
-
-    let magnitudes: [f64; SPECTROGRAM_FFT_SAMPLES / 2] = std::array::from_fn(|bin| {
-        (2.0 / SPECTROGRAM_FFT_SAMPLES as f64)
-            * (real[bin] * real[bin] + imaginary[bin] * imaginary[bin]).sqrt()
-    });
-    let mel = |hz: f64| 2595.0 * (1.0 + hz / 700.0).log10();
-    let inverse_mel = |value: f64| 700.0 * (10_f64.powf(value / 2595.0) - 1.0);
-    let max_mel = mel(f64::from(sample_rate) / 2.0);
-    let bin_hz = f64::from(sample_rate) / SPECTROGRAM_FFT_SAMPLES as f64;
-    std::array::from_fn(|band| {
-        let hz = inverse_mel(max_mel * band as f64 / (SPECTROGRAM_BANDS - 1) as f64);
-        let position = (hz / bin_hz).clamp(0.0, (magnitudes.len() - 1) as f64);
-        let low = position.floor() as usize;
-        let high = (low + 1).min(magnitudes.len() - 1);
-        let fraction = position - low as f64;
-        let magnitude = magnitudes[low] * (1.0 - fraction) + magnitudes[high] * fraction;
-        let db = 20.0 * magnitude.max(1e-12).log10();
-        if db < -80.0 {
-            0
-        } else if db > 20.0 {
-            255
-        } else {
-            ((db + 80.0) / 80.0 * 255.0).round() as u8
-        }
-    })
 }
 
 impl WaveformSummary {
@@ -297,22 +164,6 @@ impl WaveformSummary {
                 .map_err(|_| "Invalid waveform summary size".to_string())?
                 .to_be_bytes(),
         );
-        bytes.extend_from_slice(&self.spectrogram_bands.to_be_bytes());
-        bytes.extend_from_slice(&self.spectrogram_frames.to_be_bytes());
-        let expected_spectrogram_frames = self.frame_count.div_ceil(u64::from(
-            self.sample_rate.div_ceil(SPECTROGRAM_FRAMES_PER_SECOND),
-        ));
-        let spectrogram_bytes = usize::try_from(self.spectrogram_frames)
-            .ok()
-            .and_then(|frames| frames.checked_mul(SPECTROGRAM_BANDS))
-            .ok_or_else(|| "Invalid spectrogram size".to_string())?;
-        if self.spectrogram_bands != SPECTROGRAM_BANDS as u32
-            || u64::from(self.spectrogram_frames) != expected_spectrogram_frames
-            || spectrogram_bytes != self.spectrogram.len()
-            || spectrogram_bytes > MAX_SPECTROGRAM_BYTES
-        {
-            return Err("Invalid spectrogram dimensions".into());
-        }
         for (minimum, maximum) in self.minima.iter().zip(&self.maxima) {
             if !minimum.is_finite() || !maximum.is_finite() {
                 return Err("Invalid waveform summary value".into());
@@ -320,7 +171,6 @@ impl WaveformSummary {
             bytes.extend_from_slice(&minimum.to_bits().to_be_bytes());
             bytes.extend_from_slice(&maximum.to_bits().to_be_bytes());
         }
-        bytes.extend_from_slice(&self.spectrogram);
         Ok(bytes)
     }
 
@@ -372,39 +222,22 @@ impl WaveformSummary {
         }
         let bin_count = usize::try_from(read_u32(36)?)
             .map_err(|_| "Invalid waveform summary size".to_string())?;
-        let spectrogram_bands = read_u32(40)?;
-        let spectrogram_frames = read_u32(44)?;
         let expected_bins = frame_count
             .checked_add(u64::from(block_frames) - 1)
             .ok_or_else(|| "Invalid waveform summary size".to_string())?
             / u64::from(block_frames);
-        let waveform_bytes = bin_count
+        let payload_bytes = bin_count
             .checked_mul(8)
             .ok_or_else(|| "Invalid waveform summary size".to_string())?;
-        let spectrogram_bytes = usize::try_from(spectrogram_frames)
-            .ok()
-            .and_then(|frames| frames.checked_mul(SPECTROGRAM_BANDS))
-            .ok_or_else(|| "Invalid spectrogram size".to_string())?;
-        if !(8_000..=192_000).contains(&sample_rate) {
-            return Err("Invalid waveform summary dimensions".into());
-        }
-        let expected_spectrogram_frames = frame_count.div_ceil(u64::from(
-            sample_rate.div_ceil(SPECTROGRAM_FRAMES_PER_SECOND),
-        ));
-        if !(1..=8).contains(&channels)
+        if !(8_000..=192_000).contains(&sample_rate)
+            || !(1..=8).contains(&channels)
             || frame_count == 0
             || duration_nanos == 0
             || block_frames != WAVEFORM_BLOCK_FRAMES
             || bin_count == 0
             || bin_count > MAX_SUMMARY_BINS as usize
             || expected_bins != bin_count as u64
-            || spectrogram_bands != SPECTROGRAM_BANDS as u32
-            || u64::from(spectrogram_frames) != expected_spectrogram_frames
-            || spectrogram_bytes > MAX_SPECTROGRAM_BYTES
-            || SUMMARY_HEADER_BYTES
-                .checked_add(waveform_bytes)
-                .and_then(|size| size.checked_add(spectrogram_bytes))
-                != Some(bytes.len())
+            || SUMMARY_HEADER_BYTES.checked_add(payload_bytes) != Some(bytes.len())
         {
             return Err("Invalid waveform summary dimensions".into());
         }
@@ -417,9 +250,7 @@ impl WaveformSummary {
         }
         let mut minima = Vec::with_capacity(bin_count);
         let mut maxima = Vec::with_capacity(bin_count);
-        for bin in
-            bytes[SUMMARY_HEADER_BYTES..SUMMARY_HEADER_BYTES + waveform_bytes].chunks_exact(8)
-        {
+        for bin in bytes[SUMMARY_HEADER_BYTES..].chunks_exact(8) {
             let minimum = f32::from_bits(u32::from_be_bytes(bin[..4].try_into().unwrap()));
             let maximum = f32::from_bits(u32::from_be_bytes(bin[4..].try_into().unwrap()));
             if !minimum.is_finite()
@@ -433,7 +264,6 @@ impl WaveformSummary {
             minima.push(minimum);
             maxima.push(maximum);
         }
-        let spectrogram_start = SUMMARY_HEADER_BYTES + waveform_bytes;
         Ok(Self {
             sample_rate,
             channels,
@@ -442,9 +272,6 @@ impl WaveformSummary {
             block_frames,
             minima,
             maxima,
-            spectrogram: bytes[spectrogram_start..].to_vec(),
-            spectrogram_frames,
-            spectrogram_bands,
         })
     }
 }
@@ -598,7 +425,7 @@ fn decode_symphonia(
 
 #[cfg(test)]
 mod tests {
-    use super::{decode_audio_file, WaveformAccumulator, SPECTROGRAM_BANDS, WAVEFORM_BLOCK_FRAMES};
+    use super::{decode_audio_file, WaveformAccumulator, WAVEFORM_BLOCK_FRAMES};
     use std::io::Write;
     use std::sync::atomic::AtomicBool;
 
@@ -614,75 +441,6 @@ mod tests {
         assert_eq!(result.block_frames, WAVEFORM_BLOCK_FRAMES);
         assert_eq!(result.minima, vec![-1.0]);
         assert_eq!(result.maxima, vec![0.75]);
-        assert_eq!(result.spectrogram_frames, 1);
-        assert_eq!(result.spectrogram_bands, SPECTROGRAM_BANDS as u32);
-        assert_eq!(result.spectrogram.len(), SPECTROGRAM_BANDS);
-    }
-
-    #[test]
-    fn computes_bounded_spectral_rows_from_pcm_and_pads_a_short_final_window() {
-        let mut summary = WaveformAccumulator::new(48_000, 1).unwrap();
-        let tone: Vec<f32> = (0..12_000)
-            .map(|frame| {
-                (2.0 * std::f32::consts::PI * 1_000.0 * frame as f32 / 48_000.0).sin() * 0.8
-            })
-            .collect();
-        summary.push_interleaved(&tone).unwrap();
-        let result = summary.finish().unwrap();
-        assert_eq!(result.spectrogram_frames, 1);
-        assert_eq!(result.spectrogram.len(), SPECTROGRAM_BANDS);
-        assert!(result.spectrogram.iter().copied().max().unwrap() > 200);
-
-        let mut short = WaveformAccumulator::new(8_000, 1).unwrap();
-        short.push_interleaved(&[0.0; 100]).unwrap();
-        let padded = short.finish().unwrap();
-        assert_eq!(padded.spectrogram_frames, 1);
-        assert_eq!(padded.spectrogram.len(), SPECTROGRAM_BANDS);
-        assert!(padded.spectrogram.iter().all(|value| *value == 0));
-    }
-
-    #[test]
-    fn preserves_spectral_energy_from_opposite_phase_and_independent_channels() {
-        let tone: Vec<f32> = (0..512)
-            .map(|frame| {
-                (2.0 * std::f32::consts::PI * 1_000.0 * frame as f32 / 48_000.0).sin() * 0.8
-            })
-            .collect();
-        let summarize = |samples: Vec<f32>, channels| {
-            let mut accumulator = WaveformAccumulator::new(48_000, channels).unwrap();
-            accumulator.push_interleaved(&samples).unwrap();
-            accumulator.finish().unwrap().spectrogram
-        };
-        let mono = summarize(tone.clone(), 1);
-        let opposite = summarize(tone.iter().flat_map(|v| [*v, -*v]).collect(), 2);
-        let one_silent = summarize(tone.iter().flat_map(|v| [0.0, *v]).collect(), 2);
-        assert!(mono.iter().copied().max().unwrap() > 200);
-        assert_eq!(opposite, mono);
-        assert_eq!(one_silent, mono);
-
-        let low = tone;
-        let high: Vec<f32> = (0..512)
-            .map(|frame| {
-                (2.0 * std::f32::consts::PI * 8_000.0 * frame as f32 / 48_000.0).sin() * 0.8
-            })
-            .collect();
-        let low_row = summarize(low.clone(), 1);
-        let high_row = summarize(high.clone(), 1);
-        let stereo = summarize(
-            low.into_iter()
-                .zip(high)
-                .flat_map(|(l, r)| [l, r])
-                .collect(),
-            2,
-        );
-        assert_eq!(
-            stereo,
-            low_row
-                .iter()
-                .zip(high_row)
-                .map(|(l, r)| (*l).max(r))
-                .collect::<Vec<_>>()
-        );
     }
 
     #[test]
@@ -745,10 +503,6 @@ mod tests {
         assert!(super::WaveformSummary::parse(&invalid).is_err());
 
         let mut invalid = encoded.clone();
-        invalid[8..12].copy_from_slice(&0_u32.to_be_bytes());
-        assert!(super::WaveformSummary::parse(&invalid).is_err());
-
-        let mut invalid = encoded.clone();
         invalid[34] = 0;
         assert!(super::WaveformSummary::parse(&invalid).is_err());
 
@@ -770,14 +524,12 @@ mod tests {
     fn flac_partial_final_frame_does_not_extend_waveform_duration() {
         use std::io::Write;
         let mut file = tempfile::Builder::new().suffix(".flac").tempfile().unwrap();
-        file.write_all(include_bytes!("../test-fixtures/audio-prefix/prefix.flac"))
-            .unwrap();
+        file.write_all(include_bytes!("../test-fixtures/audio-prefix/prefix.flac")).unwrap();
         let summary = decode_audio_file(
             std::fs::File::open(file.path()).unwrap(),
             "flac",
             &AtomicBool::new(false),
-        )
-        .unwrap();
+        ).unwrap();
         assert_eq!(summary.sample_rate, 48_000);
         assert_eq!(summary.frame_count, 96_000);
         assert_eq!(summary.duration_nanos, 2_000_000_000);

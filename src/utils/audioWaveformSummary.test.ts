@@ -2,13 +2,11 @@ import { describe, expect, it } from "vitest";
 import { createWaveformSourceFromSummary, parseAudioWaveformSummary } from "./audioWaveformSummary";
 
 function binarySummary(minima = [-1, -0.25], maxima = [0.75, 0.5]) {
-  const header = 48;
-  const spectrogramFrames = 1;
-  const spectrogramBands = 64;
-  const bytes = new Uint8Array(header + minima.length * 8 + spectrogramFrames * spectrogramBands);
+  const header = 40;
+  const bytes = new Uint8Array(header + minima.length * 8);
   const view = new DataView(bytes.buffer);
   bytes.set([76, 83, 87, 70], 0);
-  view.setUint16(4, 2, false);
+  view.setUint16(4, 1, false);
   view.setUint16(6, header, false);
   view.setUint32(8, 48_000, false);
   bytes[12] = 2;
@@ -16,8 +14,6 @@ function binarySummary(minima = [-1, -0.25], maxima = [0.75, 0.5]) {
   view.setBigUint64(24, BigInt(Math.floor(((minima.length - 1) * 256 + 1) * 1e9 / 48_000)), false);
   view.setUint32(32, 256, false);
   view.setUint32(36, minima.length, false);
-  view.setUint32(40, spectrogramBands, false);
-  view.setUint32(44, spectrogramFrames, false);
   for (let i = 0; i < minima.length; i++) {
     view.setFloat32(header + i * 8, minima[i], false);
     view.setFloat32(header + i * 8 + 4, maxima[i], false);
@@ -35,9 +31,6 @@ describe("audio waveform summary parser", () => {
     expect(summary.minima).toEqual(new Float32Array([-1, -0.25]));
     expect(summary.maxima).toEqual(new Float32Array([0.75, 0.5]));
     expect(summary.peaks).toEqual(new Float32Array([-1, 0.5]));
-    expect(summary.spectrogram).toHaveLength(64);
-    expect(summary.spectrogramFrames).toBe(1);
-    expect(summary.spectrogramBands).toBe(64);
   });
 
   it("serves zoomable envelopes from the compact summary", () => {
@@ -52,7 +45,7 @@ describe("audio waveform summary parser", () => {
     expect(source.getTile(0, 0.001)?.min).toHaveLength(514);
   });
 
-  it.each(["truncated", "trailing", "wrong-version", "invalid-range", "nonfinite", "wrong-bin-count", "wrong-spectrum-frames"]) (
+  it.each(["truncated", "trailing", "wrong-version", "invalid-range", "nonfinite", "wrong-bin-count"]) (
     "rejects %s summaries",
     (kind) => {
       const bytes = binarySummary();
@@ -63,11 +56,10 @@ describe("audio waveform summary parser", () => {
         trailing.set(bytes);
         return expect(() => parseAudioWaveformSummary(trailing)).toThrow();
       }
-      if (kind === "wrong-version") view.setUint16(4, 3, false);
-      if (kind === "invalid-range") view.setFloat32(48, -1.1, false);
-      if (kind === "nonfinite") view.setFloat32(52, Number.NaN, false);
+      if (kind === "wrong-version") view.setUint16(4, 2, false);
+      if (kind === "invalid-range") view.setFloat32(40, -1.1, false);
+      if (kind === "nonfinite") view.setFloat32(44, Number.NaN, false);
       if (kind === "wrong-bin-count") view.setUint32(36, 3, false);
-      if (kind === "wrong-spectrum-frames") view.setUint32(44, 2, false);
       expect(() => parseAudioWaveformSummary(bytes)).toThrow();
     },
   );

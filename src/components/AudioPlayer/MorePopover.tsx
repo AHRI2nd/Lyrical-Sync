@@ -1,9 +1,9 @@
 import { type Translations } from "../../i18n/translations";
-import { LoopIcon, MarkerIcon, SpectrogramIcon } from "./icons";
+import { LoopIcon, MarkerIcon } from "./icons";
 
-// 재생 컨트롤 "더보기" 팝오버 내용: 파일 전체 반복·가사 마커·스펙트로그램 토글 + 배속 조절.
+// 재생 컨트롤 "더보기" 팝오버 내용: 파일 전체 반복 및 가사 마커 설정.
 export function MorePopover({
-  t, id, isLooping, onToggleLoop, showMarkers, onToggleMarkers, showSpectrogram, onToggleSpectrogram,
+  t, id, isLooping, onToggleLoop, showMarkers, onToggleMarkers,
 }: {
   t: Translations;
   id: string;
@@ -11,8 +11,6 @@ export function MorePopover({
   onToggleLoop: () => void;
   showMarkers: boolean;
   onToggleMarkers: () => void;
-  showSpectrogram: boolean;
-  onToggleSpectrogram: () => void;
 }) {
   return (
     <div id={id} role="group" aria-label={t.playerMore} className="w-56 max-w-full bg-[var(--ls-control)] border border-[var(--ls-border-subtle)] rounded-xl shadow-2xl p-3 flex flex-col gap-2.5">
@@ -26,12 +24,6 @@ export function MorePopover({
         <span className="text-xs text-[var(--ls-text-secondary)]">{t.tooltipMarkers}</span>
         <button onClick={onToggleMarkers} className={`ls-button ls-button--compact ls-button--icon-compact ${popToggleCls(showMarkers)}`} title={t.tooltipMarkers} aria-label={t.tooltipMarkers} aria-pressed={showMarkers}>
           <MarkerIcon />
-        </button>
-      </div>
-      <div className="flex items-center justify-between">
-        <span className="text-xs text-[var(--ls-text-secondary)]">{t.tooltipSpectrogram}</span>
-        <button onClick={onToggleSpectrogram} className={`ls-button ls-button--compact ls-button--icon-compact ${popToggleCls(showSpectrogram)}`} title={t.tooltipSpectrogram} aria-label={t.tooltipSpectrogram} aria-pressed={showSpectrogram}>
-          <SpectrogramIcon />
         </button>
       </div>
 

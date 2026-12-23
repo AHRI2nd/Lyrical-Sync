@@ -7,11 +7,11 @@ import {
   PlayIcon, PauseIcon, StopIcon, SkipBackIcon, SkipFwdIcon, TriLeftIcon, TriRightIcon, MoreIcon,
 } from "./icons";
 
-// 재생 컨트롤 한 줄: 정지(좌) · 스킵/재생(중앙) · 더보기(우, 반복·마커·스펙트로그램·배속).
+// 재생 컨트롤 한 줄: 정지(좌) · 스킵/재생(중앙) · 더보기(우, 반복·마커·배속).
 // "더보기" 팝오버 열림 상태와 바깥 클릭 감지는 이 컴포넌트가 자체 소유.
 export function TransportControls({
   t, audioPath, isAudioReady, isPlaying, togglePlay, skip, stopAndReset,
-  isLooping, onToggleLoop, showMarkers, onToggleMarkers, showSpectrogram, onToggleSpectrogram,
+  isLooping, onToggleLoop, showMarkers, onToggleMarkers,
 }: {
   t: Translations;
   audioPath: string | null;
@@ -24,8 +24,6 @@ export function TransportControls({
   onToggleLoop: () => void;
   showMarkers: boolean;
   onToggleMarkers: () => void;
-  showSpectrogram: boolean;
-  onToggleSpectrogram: () => void;
 }) {
   const [showMore, setShowMore] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
@@ -87,7 +85,7 @@ export function TransportControls({
         title={t.playerMore}
         ariaExpanded={showMore}
         ariaControls={moreId}
-        active={showMore || isLooping || showSpectrogram}
+        active={showMore || isLooping}
       >
         <MoreIcon />
       </CtrlBtn>
@@ -99,7 +97,6 @@ export function TransportControls({
             id={moreId}
             isLooping={isLooping} onToggleLoop={onToggleLoop}
             showMarkers={showMarkers} onToggleMarkers={onToggleMarkers}
-            showSpectrogram={showSpectrogram} onToggleSpectrogram={onToggleSpectrogram}
           />
         </div>
       )}

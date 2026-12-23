@@ -21,8 +21,6 @@ function renderControls() {
       onToggleLoop={() => {}}
       showMarkers={false}
       onToggleMarkers={() => {}}
-      showSpectrogram={false}
-      onToggleSpectrogram={() => {}}
     />,
   );
   return t;

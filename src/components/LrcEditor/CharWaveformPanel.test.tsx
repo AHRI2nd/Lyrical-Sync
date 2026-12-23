@@ -16,9 +16,6 @@ function summary(frameCount: number, sampleRate: number, impulses: Array<[number
     sampleRate, channels: 1, frameCount, durationNanos: Math.floor(frameCount * 1e9 / sampleRate),
     duration: frameCount / sampleRate, blockFrames: 256, minima, maxima,
     peaks: Float32Array.from(maxima),
-    spectrogram: new Uint8Array(64),
-    spectrogramFrames: 1,
-    spectrogramBands: 64,
   };
 }
 
