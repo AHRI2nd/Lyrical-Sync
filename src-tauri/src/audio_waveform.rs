@@ -38,7 +38,7 @@ struct WaveformAccumulator {
     maxima: Vec<f32>,
     amplitude: f32,
     spectrogram_next_start: u64,
-    spectrogram_window: Vec<f32>,
+    spectrogram_windows: Vec<Vec<f32>>,
     spectrogram: Vec<u8>,
 }
 
@@ -57,7 +57,9 @@ impl WaveformAccumulator {
             maxima: Vec::new(),
             amplitude: 0.0,
             spectrogram_next_start: 0,
-            spectrogram_window: Vec::with_capacity(SPECTROGRAM_FFT_SAMPLES),
+            spectrogram_windows: (0..channels)
+                .map(|_| Vec::with_capacity(SPECTROGRAM_FFT_SAMPLES))
+                .collect(),
             spectrogram: Vec::new(),
         })
     }
@@ -90,13 +92,12 @@ impl WaveformAccumulator {
                 self.current_maximum = self.current_maximum.max(*sample);
                 self.amplitude = self.amplitude.max(sample.abs());
             }
-            let mono = frame.iter().sum::<f32>() / f32::from(self.channels);
             if self.frame_count >= self.spectrogram_next_start {
-                self.spectrogram_window.push(mono);
-                if self.spectrogram_window.len() == SPECTROGRAM_FFT_SAMPLES {
-                    self.spectrogram
-                        .extend(spectrogram_row(&self.spectrogram_window, self.sample_rate));
-                    self.spectrogram_window.clear();
+                for (window, sample) in self.spectrogram_windows.iter_mut().zip(frame) {
+                    window.push(*sample);
+                }
+                if self.spectrogram_windows[0].len() == SPECTROGRAM_FFT_SAMPLES {
+                    self.finish_spectrogram_window();
                     self.spectrogram_next_start = self
                         .spectrogram_next_start
                         .checked_add(u64::from(
@@ -122,6 +123,21 @@ impl WaveformAccumulator {
         self.current_maximum = 0.0;
     }
 
+    fn finish_spectrogram_window(&mut self) {
+        let mut combined = [0_u8; SPECTROGRAM_BANDS];
+        for window in &mut self.spectrogram_windows {
+            window.resize(SPECTROGRAM_FFT_SAMPLES, 0.0);
+            for (output, value) in combined
+                .iter_mut()
+                .zip(spectrogram_row(window, self.sample_rate))
+            {
+                *output = (*output).max(value);
+            }
+            window.clear();
+        }
+        self.spectrogram.extend(combined);
+    }
+
     fn finish(mut self) -> Result<WaveformSummary, String> {
         if self.frame_count == 0 {
             return Err(crate::audio_resource::AUDIO_RESOURCE_LIMIT_ERROR.into());
@@ -129,10 +145,9 @@ impl WaveformAccumulator {
         if self.frame_count % u64::from(WAVEFORM_BLOCK_FRAMES) != 0 {
             self.finish_block();
         }
-        if self.frame_count > self.spectrogram_next_start && !self.spectrogram_window.is_empty() {
-            self.spectrogram_window.resize(SPECTROGRAM_FFT_SAMPLES, 0.0);
-            self.spectrogram
-                .extend(spectrogram_row(&self.spectrogram_window, self.sample_rate));
+        if self.frame_count > self.spectrogram_next_start && !self.spectrogram_windows[0].is_empty()
+        {
+            self.finish_spectrogram_window();
         }
         crate::audio_resource::validate_web_audio_pcm_frames(
             self.sample_rate,
@@ -373,8 +388,9 @@ impl WaveformSummary {
         if !(8_000..=192_000).contains(&sample_rate) {
             return Err("Invalid waveform summary dimensions".into());
         }
-        let expected_spectrogram_frames = frame_count
-            .div_ceil(u64::from(sample_rate.div_ceil(SPECTROGRAM_FRAMES_PER_SECOND)));
+        let expected_spectrogram_frames = frame_count.div_ceil(u64::from(
+            sample_rate.div_ceil(SPECTROGRAM_FRAMES_PER_SECOND),
+        ));
         if !(1..=8).contains(&channels)
             || frame_count == 0
             || duration_nanos == 0
@@ -626,6 +642,50 @@ mod tests {
     }
 
     #[test]
+    fn preserves_spectral_energy_from_opposite_phase_and_independent_channels() {
+        let tone: Vec<f32> = (0..512)
+            .map(|frame| {
+                (2.0 * std::f32::consts::PI * 1_000.0 * frame as f32 / 48_000.0).sin() * 0.8
+            })
+            .collect();
+        let summarize = |samples: Vec<f32>, channels| {
+            let mut accumulator = WaveformAccumulator::new(48_000, channels).unwrap();
+            accumulator.push_interleaved(&samples).unwrap();
+            accumulator.finish().unwrap().spectrogram
+        };
+        let mono = summarize(tone.clone(), 1);
+        let opposite = summarize(tone.iter().flat_map(|v| [*v, -*v]).collect(), 2);
+        let one_silent = summarize(tone.iter().flat_map(|v| [0.0, *v]).collect(), 2);
+        assert!(mono.iter().copied().max().unwrap() > 200);
+        assert_eq!(opposite, mono);
+        assert_eq!(one_silent, mono);
+
+        let low = tone;
+        let high: Vec<f32> = (0..512)
+            .map(|frame| {
+                (2.0 * std::f32::consts::PI * 8_000.0 * frame as f32 / 48_000.0).sin() * 0.8
+            })
+            .collect();
+        let low_row = summarize(low.clone(), 1);
+        let high_row = summarize(high.clone(), 1);
+        let stereo = summarize(
+            low.into_iter()
+                .zip(high)
+                .flat_map(|(l, r)| [l, r])
+                .collect(),
+            2,
+        );
+        assert_eq!(
+            stereo,
+            low_row
+                .iter()
+                .zip(high_row)
+                .map(|(l, r)| (*l).max(r))
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
     fn closes_a_partial_final_block_without_padding_samples() {
         let mut summary = WaveformAccumulator::new(8_000, 1).unwrap();
         let mut samples = vec![0.0; WAVEFORM_BLOCK_FRAMES as usize + 1];
@@ -710,12 +770,14 @@ mod tests {
     fn flac_partial_final_frame_does_not_extend_waveform_duration() {
         use std::io::Write;
         let mut file = tempfile::Builder::new().suffix(".flac").tempfile().unwrap();
-        file.write_all(include_bytes!("../test-fixtures/audio-prefix/prefix.flac")).unwrap();
+        file.write_all(include_bytes!("../test-fixtures/audio-prefix/prefix.flac"))
+            .unwrap();
         let summary = decode_audio_file(
             std::fs::File::open(file.path()).unwrap(),
             "flac",
             &AtomicBool::new(false),
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(summary.sample_rate, 48_000);
         assert_eq!(summary.frame_count, 96_000);
         assert_eq!(summary.duration_nanos, 2_000_000_000);

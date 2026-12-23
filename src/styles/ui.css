@@ -49,13 +49,13 @@
   .ls-ytdlp-row .ls-settings-range__label { flex-basis: 11rem; }
   .ls-ytdlp-row .ls-settings-range__controls { flex: 2 1 20rem; }
   .ls-settings-range__controls .ls-range { flex: 1 1 5rem; min-width: 3rem; }
-  .ls-sidebar { min-width: 0; scrollbar-gutter: stable; }
-  .ls-sidebar-width { width: clamp(18rem, 25.5vw, 25rem); }
+  .ls-sidebar { min-width: 0; }
+  .ls-sidebar-width { width: clamp(19.5rem, 25.5vw, 25rem); }
   .ls-meta-heading h2 { margin: 0; }
   .ls-meta-actions .ls-meta-action-label { min-height: 1.75rem; padding: 0.125rem 0.375rem; }
   .ls-meta-actions .ls-meta-action-icon { width: 1.75rem; min-width: 1.75rem; height: 1.75rem; min-height: 1.75rem; padding: 0.125rem; }
   .ls-transport .ls-button--play { flex-shrink: 0; }
-  .ls-transport .ls-button:not(.ls-button--play) { background: color-mix(in srgb, var(--ls-control) 45%, var(--ls-canvas)); border-color: color-mix(in srgb, var(--ls-border-subtle) 55%, var(--ls-canvas)); }
+  .ls-transport .ls-button:not(.ls-button--play) { background: transparent; border-color: transparent; }
   .ls-transport .ls-button:not(.ls-button--play):hover:not(:disabled),
   .ls-transport .ls-button:not(.ls-button--play)[aria-expanded="true"] { background: var(--ls-control); border-color: var(--ls-border-subtle); }
   .ls-transport .ls-button--play { background: var(--ls-primary); border-color: transparent; color: var(--ls-on-primary); border-radius: 0.4375rem; }
