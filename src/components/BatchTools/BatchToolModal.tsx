@@ -110,7 +110,7 @@ export function BatchToolModal({ t, onClose }: { t: Translations; onClose: () =>
       <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby={titleId} className="mx-4 flex max-h-[calc(100%-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-[var(--ls-border-subtle)] bg-[var(--ls-surface)] shadow-2xl" onClick={(event) => event.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-[var(--ls-border-subtle)] px-5 py-3">
           <h2 id={titleId} className="text-sm font-semibold text-[var(--ls-text)]">{t.batchTitle}</h2>
-          <button type="button" aria-label={t.confirmNewCancel} disabled={busy} onClick={close} className="ls-button hover:text-white disabled:opacity-40">✕</button>
+          <button type="button" aria-label={t.close} disabled={busy} onClick={close} className="ls-button hover:text-white disabled:opacity-40">✕</button>
         </div>
         <div className="flex flex-col gap-4 overflow-y-auto p-5">
           <p className="text-xs leading-relaxed text-[var(--ls-text-secondary)]">{t.batchHint}</p>

@@ -55,7 +55,7 @@ export function SaveFormatModal({
             onClick={onCancel}
             className="ls-button text-sm hover:text-white transition-colors"
           >
-            {t.rawEditorCancel}
+            {t.confirmNewCancel}
           </button>
         </div>
       </div>

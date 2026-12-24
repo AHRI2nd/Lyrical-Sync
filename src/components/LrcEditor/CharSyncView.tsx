@@ -616,6 +616,10 @@ export function CharSyncView({ onOpenShortcuts }: { onOpenShortcuts?: () => void
     );
   }
 
+  const replayOutOfRange = duration > 0 && line.timestamp != null && line.timestamp >= duration;
+  const replayUnavailable = line.timestamp == null || !Number.isFinite(line.timestamp) || line.timestamp < 0 || replayOutOfRange || (controlSource === "local" && !audioPath);
+  const replayReason = replayOutOfRange ? t.charSync.replayLineOutOfRange : t.charSync.replayLineRequirement;
+
   // readout: 현재 활성 글자
   const readoutSyl = syllables[activeSyllableIndex];
   const readoutText = readoutSyl && isStampable(readoutSyl) ? readoutSyl.text.trim() : "—";
@@ -704,7 +708,10 @@ export function CharSyncView({ onOpenShortcuts }: { onOpenShortcuts?: () => void
     </div>
     <div className="ls-char-actions flex items-center justify-between gap-2 flex-wrap shrink-0 border-t border-[var(--ls-border-subtle)] pt-3">
       <div className="flex items-center gap-2 flex-wrap">
-        <button type="button" disabled={line.timestamp == null || !Number.isFinite(line.timestamp) || line.timestamp < 0 || (duration > 0 && line.timestamp >= duration) || (controlSource === "local" && !audioPath)} title={t.charSync.replayLineRequirement} onClick={e => { replayLine(); if (e.detail > 0) e.currentTarget.blur(); }} className="ls-button ls-button--compact ls-button--secondary text-xs">↺ {t.charSync.replayLine}</button>
+        <span className="inline-flex flex-col gap-1">
+          <button type="button" disabled={replayUnavailable} title={replayUnavailable ? replayReason : t.charSync.replayLine} onClick={e => { replayLine(); if (e.detail > 0) e.currentTarget.blur(); }} className="ls-button ls-button--compact ls-button--secondary self-start text-xs">↺ {t.charSync.replayLine}</button>
+          {replayUnavailable && <span className="text-xs text-[var(--ls-text-secondary)]">{replayReason}</span>}
+        </span>
         <button type="button" aria-label={t.charSync.repeatLine} aria-pressed={loopLineId === line.id} disabled={!canRepeat}
           title={canRepeat ? t.charSync.repeatLine : t.charSync.repeatUnavailable}
           onClick={e => {

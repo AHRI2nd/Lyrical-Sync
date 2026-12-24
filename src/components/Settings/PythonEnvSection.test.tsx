@@ -23,8 +23,22 @@ it('shows upgrade failures and allows retry while the old interpreter is incompa
   render(<PythonEnvSection />);
   const download = await screen.findByRole('button', { name: /Python|AI/ });
   await act(async () => { fireEvent.click(download); });
-  expect(screen.getByRole('alert').textContent).toContain('previous environment retained');
+  expect(screen.getByRole('alert').textContent).toBe(useI18nStore.getState().t.setupErrorGeneric);
   expect(screen.getByRole('button', { name: /Python|AI/ }).hasAttribute('disabled')).toBe(false);
+});
+
+it.each([
+  ['AI environment is busy', 'setupErrorBusy'],
+  ['AI package validation failed; previous installation was retained', 'setupErrorRetained'],
+  ['permission denied; restore failed: private detail. Previous runtime retained at /private/path', 'setupErrorRestore'],
+] as const)('shows safe guidance for %s', async (error, translationKey) => {
+  ipc.invoke.mockImplementation(async (command: string) => command === 'get_python_env_info'
+    ? { pythonReady: false, packagesReady: false } : undefined);
+  useBusyStore.setState({ errors: { 'python-packages': error } });
+  render(<PythonEnvSection />);
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toBe(useI18nStore.getState().t[translationKey]);
+  expect(alert.textContent).not.toContain('/private/path');
 });
 
 it('does not report Python as absent or offer installation when readiness lookup fails', async () => {
@@ -142,7 +156,7 @@ it('retains an installation failure for the settings section after it unmounts',
   expect(useBusyStore.getState().reasons.has('python-packages')).toBe(false);
   render(<PythonEnvSection />);
 
-  expect((await screen.findByRole('alert')).textContent).toContain('Package installation failed');
+  expect((await screen.findByRole('alert')).textContent).toBe(useI18nStore.getState().t.setupErrorGeneric);
 });
 
 it('keeps updater blocked by a Python download after the settings section unmounts', async () => {

@@ -232,7 +232,7 @@ export function PythonEnvSection({ guide }: { guide?: ReactNode } = {}) {
       )}
       <div className="flex flex-col gap-2">
           {installError && (
-            <span role="alert" className="text-xs text-red-400 break-all">{installError}</span>
+            <span role="alert" className="text-xs text-red-400 break-all">{installError.includes("restore failed:") ? t.setupErrorRestore : installError.includes("previous installation was retained") ? t.setupErrorRetained : installError.includes("AI environment is busy") ? t.setupErrorBusy : t.setupErrorGeneric}</span>
           )}
           {installLog.length > 0 && (
             <div

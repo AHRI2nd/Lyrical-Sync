@@ -238,8 +238,8 @@ export function YtdlpSection({ guide }: { guide?: ReactNode } = {}) {
           </div>
         )}
 
-        {checkError && <span className="text-xs text-red-400 break-all">{checkError}</span>}
-        {installError && <span role="alert" className="text-xs text-red-400 break-all">{installError}</span>}
+        {checkError && <span className="text-xs text-red-400 break-all">{t.setupErrorGeneric}</span>}
+        {installError && <span role="alert" className="text-xs text-red-400 break-all">{t.setupErrorGeneric}</span>}
 
         {downloading && (
           <button onClick={handleCancel} className="ls-button self-start text-xs transition-colors">

@@ -1,3 +1,4 @@
+import { useI18nStore } from "../../stores/useI18nStore";
 import { useToastStore, type ToastType } from "../../stores/useToastStore";
 
 const STYLE: Record<ToastType, string> = {
@@ -31,6 +32,7 @@ function Icon({ type }: { type: ToastType }) {
 }
 
 export function ToastContainer() {
+  const { t: labels } = useI18nStore();
   const toasts = useToastStore((s) => s.toasts);
   const dismiss = useToastStore((s) => s.dismiss);
 
@@ -47,7 +49,7 @@ export function ToastContainer() {
       onKeyDown={handleKeyDown}
       tabIndex={toasts.length > 0 ? 0 : undefined}
       role="region"
-      aria-label="Notifications"
+      aria-label={labels.notificationRegion}
       aria-live="polite"
       aria-atomic="true"
     >
@@ -64,7 +66,7 @@ export function ToastContainer() {
         >
           <span className="shrink-0 mt-0.5"><Icon type={t.type} /></span>
           <span className="flex-1 leading-snug break-words whitespace-pre-wrap select-text">{t.message}</span>
-          {t.persistent && <button type="button" aria-label="Dismiss notification" onClick={() => dismiss(t.id)}>×</button>}
+          {t.persistent && <button type="button" aria-label={labels.dismissNotification} onClick={() => dismiss(t.id)}>×</button>}
         </div>
       ))}
     </div>

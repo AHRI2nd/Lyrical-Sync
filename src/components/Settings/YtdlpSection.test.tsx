@@ -82,7 +82,7 @@ it('keeps an install failure visible after refreshing the installed version', as
   });
   render(<YtdlpSection />);
   fireEvent.click(await screen.findByRole('button', { name: useI18nStore.getState().t.ytdlpDownload }));
-  expect(await screen.findByText(/network stalled/)).toBeTruthy();
+  expect(await screen.findByText(useI18nStore.getState().t.setupErrorGeneric)).toBeTruthy();
 });
 
 it('retains install ownership across remounts and blocks the updater', async () => {

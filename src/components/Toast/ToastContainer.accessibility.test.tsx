@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { ToastContainer } from "./ToastContainer";
+import { useI18nStore } from "../../stores/useI18nStore";
 import { useToastStore } from "../../stores/useToastStore";
 
 afterEach(() => {
@@ -27,7 +28,7 @@ it("dismisses the oldest toast with Escape after the notification region receive
     { id: 2, type: "success", message: "Saved" },
   ] });
   render(<ToastContainer />);
-  const region = screen.getByRole("region", { name: "Notifications" });
+  const region = screen.getByRole("region", { name: useI18nStore.getState().t.notificationRegion });
   region.focus();
   fireEvent.keyDown(region, { key: "Escape" });
   expect(screen.queryByRole("alert")).toBeNull();

@@ -350,7 +350,7 @@ function ModelRow({
         )}
         <span
           className={`text-xs tabular-nums shrink-0 ${state._actualTotalBytes ? "text-[var(--ls-text-secondary)]" : "text-[var(--ls-text-secondary)]"}`}
-          title={state._actualTotalBytes ? undefined : "Estimated size"}
+          title={state._actualTotalBytes ? undefined : t.estimatedSize}
         >
           {state._actualTotalBytes ? formatSize(displaySizeMib) : `~${formatSize(displaySizeMib)}`}
         </span>
@@ -388,7 +388,7 @@ function ModelRow({
             ? t.aiSyncModelInventoryError
             : <>{t.modelErrorPrefix}: {error === "MODEL_DOWNLOAD_LIMIT"
             ? t.modelDownloadSizeLimit
-            : error === "MODEL_OPERATION_IN_PROGRESS" ? t.modelInUse : error}</>}
+            : error === "MODEL_OPERATION_IN_PROGRESS" ? t.modelInUse : t.setupErrorGeneric}</>}
         </p>
       )}
     </div>

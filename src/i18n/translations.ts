@@ -136,6 +136,7 @@ export interface Translations {
     seekAction: string;
     replayLine: string;
     replayLineRequirement: string;
+    replayLineOutOfRange: string;
     clearLine: string;
     current: string;
     empty: string;
@@ -479,6 +480,13 @@ export interface Translations {
   modelCancel: string;
   modelStoragePath: string;
   modelMb: string;
+  notificationRegion: string;
+  dismissNotification: string;
+  estimatedSize: string;
+  setupErrorGeneric: string;
+  setupErrorBusy: string;
+  setupErrorRestore: string;
+  setupErrorRetained: string;
   modelErrorPrefix: string;
   modelDownloadSizeLimit: string;
   modelInUse: string;
@@ -828,6 +836,7 @@ const ko: Translations = {
     seekAction: "재생 위치 이동",
     replayLine: "이 줄 재생",
     replayLineRequirement: "재생하려면 이 줄의 시작 시각과 재생 가능한 오디오가 필요합니다.",
+    replayLineOutOfRange: "이 줄의 시작 시각이 오디오 길이 밖에 있습니다.",
     clearLine: "이 줄 초기화",
     current: "현재",
     empty: "가사 줄이 없습니다. 먼저 줄 동기화 모드에서 가사를 입력하세요.",
@@ -902,7 +911,7 @@ const ko: Translations = {
     cancel: "취소",
   },
   helpAiSteps: [
-    { title: "Python 환경 설치", desc: "설정(⚙) → AI 환경 탭에서 내장 Python을 다운로드하고 패키지를 설치합니다." },
+    { title: "Python 환경 설치", desc: "설정(⚙) → AI 모델 탭에서 내장 Python을 다운로드하고 패키지를 설치합니다." },
     { title: "모델 다운로드", desc: "설정 → AI 모델 탭에서 필수 모델 ctc-mms-300m(1.2 GB)을 다운로드합니다." },
     { title: "AI 자동 싱크 실행", desc: "가사를 입력한 후 LRC 에디터 상단의 'AI 자동 싱크' 버튼을 클릭합니다. 가사 언어를 자동으로 감지해 타임스탬프를 생성합니다." },
     { title: "결과 확인 및 보정", desc: "낮은 상대 점수 배지는 같은 정렬 결과 안에서 점수가 낮다는 뜻이며 확률은 아닙니다. 해당 줄을 확인하고 수동으로 보정하세요. Space 키로 재생 중 실시간 스탬핑도 가능합니다." },
@@ -1192,6 +1201,13 @@ const ko: Translations = {
   modelCancel: "취소",
   modelStoragePath: "저장 위치",
   modelMb: "MB",
+  notificationRegion: "알림",
+  dismissNotification: "알림 닫기",
+  estimatedSize: "예상 크기",
+  setupErrorGeneric: "작업을 완료하지 못했습니다. 네트워크 연결과 저장 위치 권한 및 여유 공간을 확인한 뒤 다시 시도하세요.",
+  setupErrorBusy: "AI 환경이 사용 중입니다. 진행 중인 작업이 끝난 뒤 다시 시도하세요.",
+  setupErrorRestore: "이전 AI 환경을 자동으로 복구하지 못했습니다. 저장된 환경을 삭제하지 말고 지원을 요청하세요.",
+  setupErrorRetained: "AI 패키지 확인에 실패했으며 이전 설치는 유지되었습니다. 다시 시도하세요.",
   modelErrorPrefix: "오류",
   modelDownloadSizeLimit: "모델 다운로드가 설정된 파일 크기 제한을 초과합니다.",
   modelInUse: "AI 작업에서 사용 중인 모델입니다. 작업이 끝난 뒤 다시 삭제하세요.",
@@ -1539,6 +1555,7 @@ const en: Translations = {
     seekAction: "Seek playback",
     replayLine: "Play line",
     replayLineRequirement: "A line start time and playable audio are required.",
+    replayLineOutOfRange: "The line starts outside the audio duration.",
     clearLine: "Reset line",
     current: "Current",
     empty: "No lyric lines. Enter lyrics in Line Sync mode first.",
@@ -1613,7 +1630,7 @@ const en: Translations = {
     cancel: "Cancel",
   },
   helpAiSteps: [
-    { title: "Install Python Environment", desc: "Go to Settings(⚙) → AI Environment tab to download the bundled Python and install packages." },
+    { title: "Install Python Environment", desc: "Go to Settings(⚙) → AI Models tab to download the bundled Python and install packages." },
     { title: "Download Model", desc: "Go to Settings → AI Models tab and download the required model ctc-mms-300m (1.2 GB)." },
     { title: "Run AI Auto Sync", desc: "After entering lyrics, click the 'AI Auto Sync' button at the top of the LRC editor. It detects the lyric language and generates timestamps automatically." },
     { title: "Review & Correct", desc: "Low relative-score badges identify lines scored lower within this alignment; they are not probabilities. Review those lines and correct timestamps manually. You can also stamp in real time with the Space key during playback." },
@@ -1904,6 +1921,13 @@ const en: Translations = {
   modelCancel: "Cancel",
   modelStoragePath: "Storage path",
   modelMb: "MB",
+  notificationRegion: "Notifications",
+  dismissNotification: "Dismiss notification",
+  estimatedSize: "Estimated size",
+  setupErrorGeneric: "Could not complete the operation. Check your network connection, storage permissions and available space, then retry.",
+  setupErrorBusy: "The AI environment is busy. Retry after the current operation finishes.",
+  setupErrorRestore: "The previous AI environment could not be restored automatically. Keep the saved environment and contact support.",
+  setupErrorRetained: "AI package validation failed; the previous installation was retained. Try again.",
   modelErrorPrefix: "Error",
   modelDownloadSizeLimit: "The model download exceeds the configured file-size limit.",
   modelInUse: "This model is in use by an AI task. Try deleting it again after the task finishes.",
@@ -2251,6 +2275,7 @@ const ja: Translations = {
     seekAction: "再生位置を移動",
     replayLine: "この行を再生",
     replayLineRequirement: "再生には行の開始時刻と再生可能な音声が必要です。",
+    replayLineOutOfRange: "行の開始時刻が音声の長さを超えています。",
     clearLine: "この行をリセット",
     current: "現在",
     empty: "歌詞行がありません。先に行同期モードで歌詞を入力してください。",
@@ -2325,7 +2350,7 @@ const ja: Translations = {
     cancel: "キャンセル",
   },
   helpAiSteps: [
-    { title: "Python環境のインストール", desc: "設定(⚙) → AI環境タブで内蔵Pythonをダウンロードし、パッケージをインストールします。" },
+    { title: "Python環境のインストール", desc: "設定(⚙) → AIモデルタブで内蔵Pythonをダウンロードし、パッケージをインストールします。" },
     { title: "モデルのダウンロード", desc: "設定 → AIモデルタブで必須モデル ctc-mms-300m（1.2 GB）をダウンロードします。" },
     { title: "AI自動シンク実行", desc: "歌詞を入力後、LRCエディタ上部の「AI自動シンク」ボタンをクリックします。歌詞の言語を自動判定してタイムスタンプを生成します。" },
     { title: "結果の確認と修正", desc: "低い相対スコアのバッジは、この整列結果の中で相対的に低い行を示し、確率ではありません。該当行を確認して手動で修正してください。再生中にSpaceキーでリアルタイムスタンプも可能です。" },
@@ -2615,6 +2640,13 @@ const ja: Translations = {
   modelCancel: "キャンセル",
   modelStoragePath: "保存場所",
   modelMb: "MB",
+  notificationRegion: "通知",
+  dismissNotification: "通知を閉じる",
+  estimatedSize: "推定サイズ",
+  setupErrorGeneric: "操作を完了できませんでした。ネットワーク接続、保存先の権限と空き容量を確認して再試行してください。",
+  setupErrorBusy: "AI環境は使用中です。処理が終わってから再試行してください。",
+  setupErrorRestore: "以前のAI環境を自動復元できませんでした。保存された環境を削除せず、サポートにお問い合わせください。",
+  setupErrorRetained: "AIパッケージの検証に失敗しました。以前のインストールは保持されています。再試行してください。",
   modelErrorPrefix: "エラー",
   modelDownloadSizeLimit: "モデルのダウンロードが設定されたファイルサイズ上限を超えています。",
   modelInUse: "AI処理で使用中のモデルです。処理が終わってから再度削除してください。",

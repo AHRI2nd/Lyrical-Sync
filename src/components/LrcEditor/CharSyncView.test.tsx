@@ -102,6 +102,18 @@ describe("CharSyncView seek lane", () => {
     expect(container.querySelector('[data-glyph="0"]')?.classList.contains("ls-glyph--playing")).toBe(true);
   });
 
+  it("shows the correct replay status for available and out-of-range lines", () => {
+    const { getByRole, queryByText, getByText } = setup();
+    const t = useI18nStore.getState().t.charSync;
+    const button = getByRole("button", { name: `↺ ${t.replayLine}` }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    expect(button.title).toBe(t.replayLine);
+    expect(queryByText(t.replayLineRequirement)).toBeNull();
+    act(() => useLrcStore.setState({ duration: 5 }));
+    expect(button.disabled).toBe(true);
+    expect(getByText(t.replayLineOutOfRange)).toBeTruthy();
+  });
+
   it("disables line replay when the selected line has no start time", () => {
     useLrcStore.setState({ doc: { ...defaultDocument(), lines: [{ id: "line-1", timestamp: null, text: "hello" }] } });
     const { getByRole } = setup();
