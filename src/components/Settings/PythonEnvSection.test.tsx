@@ -15,6 +15,32 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async (event: string, ha
 }) }));
 afterEach(cleanup);
 beforeEach(() => { ipc.invoke.mockReset(); ipc.failListeners = false; ipc.pipHandler = null; useBusyStore.setState({ reasons: new Set(), errors: {} }); });
+it.each([
+  [false, false, 'settingsVenvCreate'],
+  [true, false, 'settingsVenvInstallBtn'],
+] as const)('shows the cancellation warning before installation (pythonReady=%s)', async (pythonReady, packagesReady, buttonKey) => {
+  ipc.invoke.mockResolvedValue({ pythonReady, packagesReady, pythonPath: '/python', pipInstallCmd: '' });
+  render(<PythonEnvSection />);
+  const t = useI18nStore.getState().t;
+  expect(await screen.findByRole('button', { name: t[buttonKey] })).toBeTruthy();
+  expect(screen.getByText(t.settingsVenvCmdWarning)).toBeTruthy();
+  expect(screen.queryByText(t.settingsVenvProgressUnavailable)).toBeNull();
+});
+
+it('hides the cancellation warning once the environment is ready', async () => {
+  ipc.invoke.mockResolvedValue({ pythonReady: true, packagesReady: true, pythonPath: '/python', pipInstallCmd: '' });
+  render(<PythonEnvSection />);
+  const t = useI18nStore.getState().t;
+  await screen.findByText(t.settingsVenvReady);
+  expect(screen.queryByText(t.settingsVenvCmdWarning)).toBeNull();
+});
+
+it('shows the cancellation warning while packages are installing', () => {
+  useBusyStore.setState({ reasons: new Set(['python-packages']) });
+  render(<PythonEnvSection />);
+  expect(screen.getByText(useI18nStore.getState().t.settingsVenvCmdWarning)).toBeTruthy();
+});
+
 it('explains the scope of download progress and that installation cannot be cancelled', () => {
   useBusyStore.setState({ reasons: new Set(['python-download']) });
   render(<PythonEnvSection />);
