@@ -131,8 +131,8 @@ export function SpotifySection({
           {!isLoggedIn && <span id={modeReasonId} className="text-xs text-[var(--ls-text-secondary)]">{t.spotifyConnectFirst}</span>}
         </div>
         <button
-          onClick={() => onToggleMode(!spotifyMode)}
-          disabled={!isLoggedIn}
+          onClick={() => { if (isLoggedIn) onToggleMode(!spotifyMode); }}
+          aria-disabled={!isLoggedIn}
           className={`ls-button ls-switch--spotify ${[
             "relative w-10 h-5 rounded-full transition-colors shrink-0 p-0 overflow-hidden",
             spotifyMode && isLoggedIn ? "bg-[var(--ls-primary)]" : "bg-[var(--ls-control)]",

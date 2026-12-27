@@ -56,15 +56,21 @@ it('shows a localized recovery message instead of raw connection errors', async 
   } finally { service.useServiceStore.setState({ startLogin: original.startLogin, isLoggedIn: original.isLoggedIn }); }
 });
 
-it('shows and associates the reason Spotify mode is unavailable', async () => {
+it('allows keyboard focus on the unavailable mode and explains why it cannot be toggled', async () => {
   const service = await import('../../stores/useServiceStore');
   const loggedIn = service.useServiceStore.getState().isLoggedIn;
   service.useServiceStore.setState({ isLoggedIn: false });
   try {
     const t = useI18nStore.getState().t;
-    render(<SpotifySection clientId="" onSaveClientId={() => {}} spotifyMode={false} onToggleMode={() => {}} />);
+    const toggle = vi.fn();
+    render(<SpotifySection clientId="" onSaveClientId={() => {}} spotifyMode={false} onToggleMode={toggle} />);
     const reason = screen.getByText(t.spotifyConnectFirst);
     const mode = screen.getByRole('switch', { name: t.spotifyModeToggle });
     expect(mode.getAttribute('aria-describedby')).toBe(reason.id);
+    expect(mode.getAttribute('aria-disabled')).toBe('true');
+    mode.focus();
+    expect(document.activeElement).toBe(mode);
+    await userEvent.setup().keyboard('{Enter} ');
+    expect(toggle).not.toHaveBeenCalled();
   } finally { service.useServiceStore.setState({ isLoggedIn: loggedIn }); }
 });
