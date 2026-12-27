@@ -58,6 +58,24 @@ it("exposes the lyric preview as a named modal dialog", () => {
   expect(getByRole("dialog", { name: "song" })).toBeTruthy();
 });
 
+it("reserves the native window control area on macOS only", () => {
+  const original = Object.getOwnPropertyDescriptor(navigator, "platform");
+  try {
+    Object.defineProperty(navigator, "platform", { configurable: true, value: "MacIntel" });
+    const view = render(<PreviewModal onOpenStyleSettings={() => {}} onClose={() => {}} />);
+    const header = view.getByText("song").parentElement?.parentElement?.parentElement;
+    expect(header?.getAttribute("style")).toContain("5.75rem");
+    view.unmount();
+    Object.defineProperty(navigator, "platform", { configurable: true, value: "Win32" });
+    const windows = render(<PreviewModal onOpenStyleSettings={() => {}} onClose={() => {}} />);
+    const windowsHeader = windows.getByText("song").parentElement?.parentElement?.parentElement;
+    expect(windowsHeader?.getAttribute("style")).toBeNull();
+  } finally {
+    if (original) Object.defineProperty(navigator, "platform", original);
+    else delete (navigator as unknown as { platform?: string }).platform;
+  }
+});
+
 it("supports keyboard seeking from the progress bar and timed lyric rows", async () => {
   const { useI18nStore } = await import("../../stores/useI18nStore");
   const seek = vi.spyOn(audioControls, "seekTo").mockImplementation(() => {});
