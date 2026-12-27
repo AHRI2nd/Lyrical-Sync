@@ -66,6 +66,7 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
   const zoomDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isPlaying, setIsPlayingLocal] = useState(false);
   const [isAudioReady, setIsAudioReady] = useState(false);
+  const [playbackFailed, setPlaybackFailed] = useState(false);
   const [duration, setDurationLocal] = useState(0);
   const [currentTime, setCurrentTimeLocal] = useState(0);
   const [zoomLevel, setZoomLevel] = useState(50); // 0–100, center=50
@@ -79,6 +80,7 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
   const reportMediaError = useCallback((ws: WaveSurfer, error: unknown) => {
     if (wsRef.current !== ws || mediaErrorRef.current || (error instanceof Error && error.name === "AbortError")) return;
     mediaErrorRef.current = true;
+    setPlaybackFailed(true);
     setIsAudioReady(false);
     setIsPlayingLocal(false);
     useLrcStore.getState().setIsPlaying(false);
@@ -214,6 +216,7 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
       mediaReady = true;
       syncMediaDuration();
       setIsAudioReady(true);
+      setPlaybackFailed(false);
       // 새 오디오 로드 시 미디어 엘리먼트가 배속을 1.0으로 초기화하므로 재적용
       if (playbackRateRef.current !== 1.0) {
         ws.setPlaybackRate(playbackRateRef.current);
@@ -326,6 +329,8 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
     // 파일 모드로 돌아오면 다시 쓰도록), 여기서 걸러야 크래시 복구 후 엉뚱한 파일을
     // 다시 로드 시도하는 걸 막을 수 있다.
     clearWaveform();
+    setPlaybackFailed(false);
+    mediaErrorRef.current = false;
     if (!wsRef.current || isServiceMode || deviceMode) return;
     if (!audioPath) {
       setIsAudioReady(false);
@@ -420,6 +425,7 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
         }
         if (!isCurrentSelection()) return;
         clearWaveform();
+        setPlaybackFailed(true);
         const messages = useI18nStore.getState().t.toast;
         if (!mediaErrorRef.current) toast.error(String(error).includes("AUDIO_RESOURCE_LIMIT") ? messages.audioResourceLimit : messages.audioLoadFailed);
       }
@@ -691,6 +697,7 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
         <DevicePlayerPanel />
       ) : (
       <>
+      {playbackFailed && <p role="status" className="text-xs text-[var(--ls-playhead)]">{t.audioPlaybackFailureHint}</p>}
       {viewMode === "bar" && (
         <TrackInfoHeader
           icon={youtubeMode ? <YouTubeGlyph /> : <FileGlyph />}

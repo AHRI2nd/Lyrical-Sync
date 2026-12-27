@@ -210,6 +210,7 @@ export interface Translations {
   zoomOut: string;
   volume: string;
   noAudioShort: string;
+  audioPlaybackFailureHint: string;
   tooltipSkipBack5: string;
   tooltipSkipBack1: string;
   tooltipPlayPause: string;
@@ -937,6 +938,7 @@ const ko: Translations = {
   zoomOut: "축소",
   volume: "볼륨",
   noAudioShort: "열린 오디오 파일 없음",
+  audioPlaybackFailureHint: "재생할 오디오를 준비하지 못했습니다. 다른 파일을 열어 다시 시도하세요. AI 싱크는 별도로 분석하므로 결과가 다를 수 있습니다.",
   tooltipSkipBack5: "[1] −5초",
   tooltipSkipBack1: "[2] −1초",
   tooltipPlayPause: "[3] 재생/일시정지",
@@ -1656,6 +1658,7 @@ const en: Translations = {
   zoomOut: "Zoom out",
   volume: "Volume",
   noAudioShort: "No audio file open",
+  audioPlaybackFailureHint: "Couldn't prepare audio for playback. Try opening another file. AI sync analyzes audio separately and may have a different result.",
   tooltipSkipBack5: "[1] −5s",
   tooltipSkipBack1: "[2] −1s",
   tooltipPlayPause: "[3] Play/Pause",
@@ -2376,6 +2379,7 @@ const ja: Translations = {
   zoomOut: "縮小",
   volume: "音量",
   noAudioShort: "開いている音声ファイルなし",
+  audioPlaybackFailureHint: "再生用の音声を準備できませんでした。別のファイルを開いてください。AI同期は別途解析するため、結果が異なる場合があります。",
   tooltipSkipBack5: "[1] −5秒",
   tooltipSkipBack1: "[2] −1秒",
   tooltipPlayPause: "[3] 再生/一時停止",

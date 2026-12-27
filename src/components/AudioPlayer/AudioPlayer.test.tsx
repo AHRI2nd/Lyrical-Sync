@@ -541,12 +541,13 @@ describe("AudioPlayer — local audio loading", () => {
       : Promise.resolve(undefined) as ReturnType<typeof invoke>);
     resetLrc([], null);
     useLrcStore.setState({ audioPath: "/music/unplayable.mp3" });
-    render(<AudioPlayer />);
+    const { getByText } = render(<AudioPlayer />);
 
     await waitFor(() => expect(useToastStore.getState().toasts[useToastStore.getState().toasts.length - 1]?.message)
       .toBe(useI18nStore.getState().t.toast.audioResourceLimit));
 
     expect(vi.mocked(invoke)).not.toHaveBeenCalledWith("read_audio_metadata", { path: "/music/unplayable.mp3" });
+    expect(getByText(useI18nStore.getState().t.audioPlaybackFailureHint)).toBeTruthy();
     expect(useLrcStore.getState().doc.metadata).toMatchObject({ title: "", artist: "" });
   });
 
