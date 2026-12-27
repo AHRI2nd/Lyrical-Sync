@@ -1119,6 +1119,12 @@ class PlatformSupportTests(unittest.TestCase):
         pub fn new() -> Self { Self }
         pub fn capabilities_path_pattern(self, _: &str) -> Self { self }
         pub fn app_manifest(self, _: AppManifest) -> Self { self }
+        pub fn windows_attributes(self, _: WindowsAttributes) -> Self { self }
+    }
+    pub struct WindowsAttributes;
+    impl WindowsAttributes {
+        pub fn new() -> Self { Self }
+        pub fn static_vc_runtime(self, _: bool) -> Self { self }
     }
     pub struct AppManifest;
     impl AppManifest {
