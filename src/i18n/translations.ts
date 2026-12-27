@@ -1137,7 +1137,7 @@ const ko: Translations = {
   },
   toast: {
     saved: "저장되었습니다",
-    saveFailed: "저장에 실패했습니다",
+    saveFailed: "저장에 실패했습니다. 저장 위치와 권한을 확인하거나 다른 위치에 다시 저장하세요.",
     saveDurabilityUnconfirmed: "파일 내용은 저장됐지만 디스크 반영 여부를 확인하지 못했습니다. 중요한 작업은 파일을 다시 열어 확인하세요.",
     settingsSaveFailed: "설정을 저장하지 못했습니다. 앱을 다시 시작하면 이전 설정으로 되돌아갈 수 있습니다.",
     conflictPreserved: "저장 중 외부 변경이 감지되었습니다. 앱의 내용은 저장되었으며 기존 파일은 다음 경로에 보존되었습니다:",
@@ -1859,7 +1859,7 @@ const en: Translations = {
   },
   toast: {
     saved: "Saved",
-    saveFailed: "Failed to save",
+    saveFailed: "Could not save. Check the destination and permissions, or save to another location.",
     saveDurabilityUnconfirmed: "The file contents were saved, but disk durability could not be confirmed. Reopen the file to verify important work.",
     settingsSaveFailed: "Settings could not be saved. They may revert when the app restarts.",
     conflictPreserved: "An external change was detected during saving. The app content was saved, and the previous file was preserved at:",
@@ -2580,7 +2580,7 @@ const ja: Translations = {
   },
   toast: {
     saved: "保存しました",
-    saveFailed: "保存に失敗しました",
+    saveFailed: "保存できませんでした。保存先とアクセス権を確認するか、別の場所に保存してください。",
     saveDurabilityUnconfirmed: "ファイル内容は保存されましたが、ディスクへの反映を確認できませんでした。重要な作業はファイルを開き直して確認してください。",
     settingsSaveFailed: "設定を保存できませんでした。アプリを再起動すると以前の設定に戻る場合があります。",
     conflictPreserved: "保存中に外部の変更を検出しました。アプリの内容は保存され、以前のファイルは次の場所に保存されました：",

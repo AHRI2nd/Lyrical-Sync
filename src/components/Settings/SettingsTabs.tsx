@@ -20,8 +20,10 @@ export function TabBtn({
     if (!active || !button || !bar) return;
     const tabRect = button.getBoundingClientRect();
     const barRect = bar.getBoundingClientRect();
-    if (tabRect.left < barRect.left) bar.scrollLeft += tabRect.left - barRect.left;
-    else if (tabRect.right > barRect.right) bar.scrollLeft += tabRect.right - barRect.right;
+    const scale = bar.offsetWidth > 0 && barRect.width > 0 ? barRect.width / bar.offsetWidth : 1;
+    // Round outward for integer scroll positions, ignoring floating-point noise at whole pixels.
+    if (tabRect.left < barRect.left) bar.scrollLeft += Math.floor((tabRect.left - barRect.left) / scale + 1e-6);
+    else if (tabRect.right > barRect.right) bar.scrollLeft += Math.ceil((tabRect.right - barRect.right) / scale - 1e-6);
   }, [active]);
 
   return (

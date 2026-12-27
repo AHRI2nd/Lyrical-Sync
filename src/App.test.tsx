@@ -83,6 +83,7 @@ const resetLrc = (overrides: Partial<ReturnType<typeof useLrcStore.getState>> = 
   useLrcStore.setState({
     doc: defaultDocument(),
     loadLyricsPath: initialLoadLyricsPath,
+    saveLrcAs: useLrcStore.getInitialState().saveLrcAs,
     audioPath: null,
     lrcPath: null,
     _lrcFileHash: "a".repeat(64),
@@ -360,6 +361,50 @@ describe("App — drag-and-drop conflict resolution", () => {
 
     expect(screen.queryByRole("dialog", { name: t.saveFormatTitle })).toBeNull();
     expect(saveAs).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["lrc", /LRC \(\.lrc\)/],
+    ["srt", /SubRip/],
+    ["vtt", /WebVTT/],
+    ["ass", /ASS \(\.ass\)/],
+  ] as const)("reports a %s Save As write failure without losing edits", async (format, label) => {
+    const t = useI18nStore.getState().t;
+    resetLrc({ doc: { ...defaultDocument(), lines: [{ id: "save-failure", text: "Unsaved lyric", timestamp: 1 }] }, lrcPath: null, _lrcFileHash: null, isDirty: true });
+    useSettingsStore.setState({ autoSave: false });
+    dialogSave.mockResolvedValue(`/tmp/ui-save-failure.${format}`);
+    invokeMock.mockImplementation((command: unknown) => command === "write_lrc_file"
+      ? Promise.reject(new Error("permission denied")) : Promise.resolve(undefined));
+    render(<App />);
+    clickHeaderAction(t.saveAs);
+    fireEvent.click(await screen.findByRole("button", { name: label }));
+    await waitFor(() => expect(dialogSave).toHaveBeenCalled());
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("write_lrc_file", expect.anything()));
+    await waitFor(() => expect(useToastStore.getState().toasts.some(toast => toast.message === t.toast.saveFailed)).toBe(true));
+    expect(useLrcStore.getState().doc.lines[0].text).toBe("Unsaved lyric");
+    expect(useLrcStore.getState().isDirty).toBe(true);
+    expect(useLrcStore.getState().lrcPath).toBeNull();
+    expect(useToastStore.getState().toasts.some(toast => toast.message === t.toast.saved)).toBe(false);
+  });
+
+  it.each(["ko", "en", "ja"] as const)("uses the %s save recovery guidance without exposing the internal error", async (lang) => {
+    const originalLang = useI18nStore.getState().lang;
+    try {
+      act(() => useI18nStore.getState().setLang(lang));
+      const t = useI18nStore.getState().t;
+      resetLrc({ doc: { ...defaultDocument(), lines: [{ id: "save-failure", text: "Unsaved lyric", timestamp: 1 }] }, lrcPath: null, _lrcFileHash: null, isDirty: true });
+      useSettingsStore.setState({ autoSave: false });
+      dialogSave.mockResolvedValue("/tmp/ui-save-failure.srt");
+      invokeMock.mockImplementation((command: unknown) => command === "write_lrc_file"
+        ? Promise.reject(new Error("INTERNAL_PRIVATE_FAILURE")) : Promise.resolve(undefined));
+      render(<App />);
+      clickHeaderAction(t.saveAs);
+      fireEvent.click(await screen.findByRole("button", { name: /SubRip/ }));
+      await waitFor(() => expect(useToastStore.getState().toasts.some(toast => toast.message === t.toast.saveFailed)).toBe(true));
+      expect(useToastStore.getState().toasts.some(toast => toast.message.includes("INTERNAL_PRIVATE_FAILURE"))).toBe(false);
+    } finally {
+      act(() => useI18nStore.getState().setLang(originalLang));
+    }
   });
 
   it("asks before saving an LRC document that contains unrepresentable SRT cue ends", async () => {
@@ -877,6 +922,41 @@ describe("App — recovery lifecycle", () => {
       expect(loadRecoverySnapshot()).toBeNull();
     } finally {
       useLrcStore.setState({ saveLrc: originalSaveLrc });
+    }
+  });
+  it("preserves restored recovery after a failed write and clears it after a successful retry", async () => {
+    const doc = defaultDocument();
+    doc.lines = [{ id: "recovered", text: "Recovered unsaved lyric", timestamp: 1 }];
+    expect(saveRecoverySnapshot(doc, null, null, null, null, "previous-app-instance", 4, 7)).toBe(true);
+    dialogSave.mockReset().mockResolvedValue("/tmp/recovered-retry.lrc");
+    let attempts = 0;
+    invokeMock.mockReset().mockImplementation((command: unknown) => {
+      if (command !== "write_lrc_file") return Promise.resolve(undefined);
+      attempts += 1;
+      return attempts === 1 ? Promise.reject(new Error("permission denied")) : Promise.resolve("b".repeat(64));
+    });
+    const user = userEvent.setup();
+    try {
+      render(<App />);
+      const t = useI18nStore.getState().t;
+      await user.click(screen.getByText(t.recovery.restore));
+      await clickHeaderAction(t.saveAs);
+      await user.click(screen.getByRole("button", { name: /LRC \(\.lrc\)/ }));
+      await waitFor(() => expect(useToastStore.getState().toasts.some(toast => toast.message === t.toast.saveFailed)).toBe(true));
+      expect(loadRecoverySnapshot()?.doc.lines[0]?.text).toBe("Recovered unsaved lyric");
+      expect(useLrcStore.getState().isDirty).toBe(true);
+      expect(useLrcStore.getState().lrcPath).toBeNull();
+
+      await clickHeaderAction(t.saveAs);
+      await user.click(screen.getByRole("button", { name: /LRC \(\.lrc\)/ }));
+      await waitFor(() => expect(useToastStore.getState().toasts.some(toast => toast.message === t.toast.saved)).toBe(true));
+      expect(attempts).toBe(2);
+      expect(useLrcStore.getState().isDirty).toBe(false);
+      expect(useLrcStore.getState().lrcPath).toBe("/tmp/recovered-retry.lrc");
+      expect(loadRecoverySnapshot()).toBeNull();
+    } finally {
+      dialogSave.mockReset();
+      invokeMock.mockReset().mockResolvedValue(undefined);
     }
   });
   it("keeps recovery data after exporting a dirty restored document to SRT", async () => {

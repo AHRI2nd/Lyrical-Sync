@@ -278,7 +278,7 @@ export function LrcEditor({ onPreview, onOpenShortcuts }: { onPreview: () => voi
       setDropGapIdx(null);
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.isComposing && reorderRef.current) cancelReorder();
+      if (event.key === "Escape" && !isComposingKeyEvent(event) && reorderRef.current) cancelReorder();
     };
     window.addEventListener("blur", cancelReorder);
     window.addEventListener("keydown", handleKeyDown);

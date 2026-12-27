@@ -153,6 +153,33 @@ describe("CharSyncView seek lane", () => {
     expect(playing.classList.contains("ls-glyph--timed")).toBe(true);
   });
 
+  it("preserves completed glyphs across waveform marker changes and line navigation", () => {
+    const doc = { ...defaultDocument(), lines: [
+      { id: "line-1", timestamp: 10, text: "abc", syllables: [
+        { text: "a", time: 10 }, { text: "b", time: 11 }, { text: "c", time: null },
+      ] },
+      { id: "line-2", timestamp: 20, text: "d", syllables: [{ text: "d", time: 20 }] },
+    ] };
+    useLrcStore.setState({ doc, currentTime: 11.5 });
+    const { container } = setup();
+    act(() => useLrcStore.getState().setActiveSyllable(0));
+    expect(container.querySelector('[data-glyph="0"]')?.classList.contains("ls-glyph--selected")).toBe(true);
+    expect(container.querySelector('[data-glyph="1"]')?.classList.contains("ls-glyph--playing")).toBe(true);
+
+    act(() => useSettingsStore.getState().setShowGlyphTimeMarkers(false));
+    expect(container.querySelector('[data-testid="glyph-marker-lane"]')).toBeNull();
+    expect(container.querySelector('[data-glyph="0"]')?.classList.contains("ls-glyph--timed")).toBe(true);
+    expect(container.querySelector('[data-glyph="1"]')?.classList.contains("ls-glyph--timed")).toBe(true);
+    act(() => useLrcStore.getState().setActiveLineId("line-2"));
+    act(() => useLrcStore.getState().setActiveLineId("line-1"));
+    act(() => useLrcStore.getState().setActiveSyllable(1));
+    const selected = container.querySelector('[data-glyph="1"]')!;
+    expect(selected.classList.contains("ls-glyph--selected")).toBe(true);
+    expect(selected.classList.contains("ls-glyph--timed")).toBe(true);
+    expect(container.querySelector('[data-glyph="2"]')?.classList.contains("ls-glyph--timed")).toBe(false);
+    expect(useLrcStore.getState().doc).toBe(doc);
+  });
+
   it("shows the restored lyric after undo removes the split row selection", () => {
     useLrcStore.setState({
       doc: { ...defaultDocument(), lines: [{ id: "line-1", timestamp: 10, text: "helloworld" }] },
