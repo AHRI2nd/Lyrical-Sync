@@ -148,9 +148,8 @@ export function AudioPlayer({ onSpotifySearch, onSpotifyNoClientId }: AudioPlaye
       interact: true,
       autoScroll: false,
       autoCenter: false,
+      hideScrollbar: true,
     });
-    // Windows의 가로 스크롤바가 파형 하단을 가리는 문제 방지
-    ws.getWrapper().classList.add("ws-scroll");
     const playhead = ws.getWrapper().querySelector<HTMLElement>('[part="cursor"]');
     if (playhead) {
       playhead.style.top = "0";

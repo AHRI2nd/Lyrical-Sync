@@ -269,7 +269,11 @@ describe("AudioPlayer — local audio loading", () => {
     render(<AudioPlayer />);
     act(() => useLrcStore.setState({ audioPath: "/music/anchor.mp3" }));
     await waitFor(() => expect(loadSpy).toHaveBeenCalled());
-    expect(waveSurferCreate).toHaveBeenCalledWith(expect.objectContaining({ autoScroll: false, autoCenter: false }));
+    expect(waveSurferCreate).toHaveBeenCalledWith(expect.objectContaining({
+      autoScroll: false,
+      autoCenter: false,
+      hideScrollbar: true,
+    }));
     act(() => wsHandlers.ready());
 
     act(() => wsHandlers.seeking(50));
