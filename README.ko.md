@@ -4,10 +4,10 @@
 
 [English](README.md) | [日本語](README.ja.md)
 
-![main](img/main_ko.png)
+![Lyrical Sync 한국어 인터페이스](img/main_ko.png)
 
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue)
-![버전](https://img.shields.io/badge/version-0.7.1-green)
+![버전](https://img.shields.io/badge/version-0.7.2-green)
 ![Tauri](https://img.shields.io/badge/Tauri-v2-24C8D8)
 ![React](https://img.shields.io/badge/React-19-61DAFB)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6)
@@ -69,8 +69,6 @@
 
 Lyrical Sync는 **Apple Silicon Mac만 지원**하며 Intel Mac은 지원하지 않습니다. AI 정렬과 보컬 분리에는 **macOS 14 이상**이 필요합니다. 가사 편집기와 AI 기능은 시스템 요구 사항이 다르므로, AI 기능이 지원되지 않는 환경에서도 편집기 요구 사항을 별도로 확인하세요.
 
-업데이트 전에 열려 있는 가사 작업을 저장하고 백업을 유지하세요. 이전 버전의 업데이터에는 새 미저장 작업 보호 기능이 소급 적용되지 않을 수 있습니다.
-
 [Releases](../../releases) 페이지에서 최신 `.dmg` 설치 파일을 받아 Lyrical Sync를 응용 프로그램 폴더로 드래그합니다. 공식 릴리스는 서명 및 공증을 거치는 것을 목표로 합니다. macOS가 공식 다운로드를 거부하면 시스템 보안 설정을 변경하기 전에 릴리스 안내를 확인하고 표시된 정확한 경고를 보고해 주세요.
 
 ### Windows
@@ -78,10 +76,6 @@ Lyrical Sync는 **Apple Silicon Mac만 지원**하며 Intel Mac은 지원하지 
 [Releases](../../releases)에서 아키텍처에 맞는 설치 파일을 선택합니다. **x64**는 `.msi` 또는 `_x64-setup.exe`, **ARM64**는 `_arm64-setup.exe`(NSIS)를 사용합니다. ARM64 AI 도구는 CPU에서 네이티브로 실행됩니다.
 
 업데이트는 설치된 앱의 아키텍처를 유지합니다. Windows ARM에서 실행하는 x64 앱도 x64 업데이트를 받습니다. 아키텍처를 전환하려면 해당 설치 파일로 명시적으로 재설치합니다. ARM64 Python과 yt-dlp 캐시는 기존 x64 캐시와 분리됩니다.
-
-#### 업데이트 전 저장 안내
-
-특히 0.6.3 이하에서 업데이트하는 경우, 업데이트 전에 열려 있는 가사 작업을 저장하고 일반 백업을 유지하세요. 이전 버전 앱의 업데이터에는 새 미저장 작업 보호 기능이 소급 적용되지 않습니다.
 
 > **SmartScreen 경고**
 >
@@ -131,6 +125,14 @@ gh attestation verify <다운로드한-파일> \
 | `Ctrl/⌘ + F` | 찾기 & 바꾸기 |
 
 > 입력창에 포커스가 있는 동안에는 단축키가 비활성화됩니다.
+
+## 0.6.3 이하에서 업데이트할 때 유의 사항
+
+특히 0.6.3 이하에서 업데이트한다면 열려 있는 가사 작업을 먼저 저장하고 평소처럼 백업도 유지하세요. 이전 버전 앱의 업데이터에는 새 미저장 작업 보호 기능이 소급 적용되지 않습니다.
+
+내장 AI 런타임은 지원 플랫폼 모두에서 Python 3.13.17을 사용합니다. 기존 AI 환경은 **설정 → AI 모델**에서 업데이트해야 할 수 있습니다. 새 환경은 검증을 마친 뒤 기존 환경을 교체하며, 설치에 실패하면 기존 파일을 유지합니다. AI 모델 다운로드는 런타임 업데이트와 별도로 진행됩니다.
+
+Windows에서는 업데이트할 때 설치된 앱의 아키텍처를 유지하세요. x64와 ARM64를 전환하려면 해당 아키텍처 설치 파일로 다시 설치해야 하며, 두 아키텍처의 Python 및 yt-dlp 캐시는 서로 분리되어 있습니다.
 
 ## 기술 스택
 

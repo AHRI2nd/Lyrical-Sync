@@ -4,10 +4,10 @@ A desktop app for creating, syncing, and editing `.lrc` (LRC) lyric files
 
 [한국어](README.ko.md) | [日本語](README.ja.md)
 
-![main](img/main_en.png)
+![Lyrical Sync English interface](img/main_en.png)
 
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue)
-![Version](https://img.shields.io/badge/version-0.7.1-green)
+![Version](https://img.shields.io/badge/version-0.7.2-green)
 ![Tauri](https://img.shields.io/badge/Tauri-v2-24C8D8)
 ![React](https://img.shields.io/badge/React-19-61DAFB)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6)
