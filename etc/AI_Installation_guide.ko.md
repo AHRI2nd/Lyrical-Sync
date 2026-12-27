@@ -24,7 +24,7 @@ Lyrical Sync의 AI 자동 싱크 기능은 음성 인식(CTC Forced Aligner)을 
 
 AI 기능은 별도의 Python 설치 없이 앱 내장 Python(CPython 3.13.17, 빌드 20261021)을 사용합니다.
 
-1. 앱 좌측 하단의 **⚙ 설정** 버튼을 클릭합니다.
+1. 앱 우측 상단의 **⚙ 설정** 버튼을 클릭합니다.
 2. **AI 모델** 탭을 선택합니다.
 3. Python 환경이 없으면 **"AI 환경 설치 / 업데이트"** 버튼을 클릭합니다. 이 작업은 앱 내장 CPython과 AI 패키지를 함께 준비합니다.
    - macOS: CPython 3.13.17 Apple Silicon 배포판을 사용합니다.

@@ -37,7 +37,7 @@ Lyrical Sync는 Spotify Web Playback SDK를 통해 Spotify 곡을 앱 내에서 
 
 ## 2단계 — Lyrical Sync에 Client ID 입력
 
-1. 앱 좌측 하단의 **⚙ 설정** 버튼을 클릭합니다.
+1. 앱 우측 상단의 **⚙ 설정** 버튼을 클릭합니다.
 2. **Spotify** 탭을 선택합니다.
 3. 복사한 **Client ID**를 입력 후 **"저장"** 을 클릭합니다.
 

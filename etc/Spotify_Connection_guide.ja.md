@@ -37,7 +37,7 @@ Lyrical SyncはSpotify Web Playback SDKを通じて、アプリ内でSpotifyの�
 
 ## ステップ2 — Lyrical SyncにClient IDを入力する
 
-1. アプリ左下の **⚙ 設定** ボタンをクリックします。
+1. アプリ右上の **⚙ 設定** ボタンをクリックします。
 2. **Spotify** タブを選択します。
 3. コピーした **Client ID** を入力し、**「保存」** をクリックします。
 

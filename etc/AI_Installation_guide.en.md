@@ -24,7 +24,7 @@ Optionally, Demucs vocal separation can be used as a preprocessing step to impro
 
 The AI feature uses bundled CPython 3.13.17 (build 20261021) — no separate Python installation required.
 
-1. Click the **⚙ Settings** button at the bottom-left of the app.
+1. Click the **⚙ Settings** button at the top-right of the app.
 2. Select the **AI Models** tab.
 3. If Python is not installed, click **"Install / update AI environment"**. This prepares the bundled CPython runtime and AI packages together.
    - macOS uses the CPython 3.13.17 Apple Silicon distribution.

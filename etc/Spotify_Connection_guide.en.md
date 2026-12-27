@@ -37,7 +37,7 @@ No server required — it works with just your own Spotify Developer App Client 
 
 ## Step 2 — Enter Client ID in Lyrical Sync
 
-1. Click the **⚙ Settings** button at the bottom-left of the app.
+1. Click the **⚙ Settings** button at the top-right of the app.
 2. Select the **Spotify** tab.
 3. Paste the copied **Client ID** and click **"Save"**.
 

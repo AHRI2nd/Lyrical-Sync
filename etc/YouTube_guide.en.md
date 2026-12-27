@@ -15,7 +15,7 @@ Lyrical Sync uses yt-dlp to download audio from YouTube videos to a temporary fi
 
 ## Step 1 — Install yt-dlp
 
-1. Click the **⚙ Settings** button in the bottom-left of the app.
+1. Click the **⚙ Settings** button in the top-right of the app.
 2. Select the **YouTube** tab.
 3. Click the **"Download yt-dlp"** button.
 4. Once the download is complete, the status badge will change to **"Installed"**.
