@@ -298,7 +298,8 @@ export function PreviewModal({ onClose, onOpenStyleSettings }: { onClose: () => 
       </div>
 
       {/* 상단 바 */}
-      <div className="shrink-0 flex items-center justify-between px-6 py-4 border-b border-[var(--ls-border-subtle)]/60">
+      <div className="shrink-0 flex items-center justify-between px-6 py-4 border-b border-[var(--ls-border-subtle)]/60"
+        style={navigator.platform.toLowerCase().includes("mac") ? { paddingLeft: "calc(5.75rem / var(--ls-ui-scale, 1))" } : undefined}>
         <div className="flex flex-col gap-0.5 min-w-0">
           <span className="text-white font-sans text-lg tracking-tight truncate leading-tight">
             <span id={dialogTitleId}>{doc.metadata.title || t.previewUntitled}</span>
