@@ -15,6 +15,13 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async (event: string, ha
 }) }));
 afterEach(cleanup);
 beforeEach(() => { ipc.invoke.mockReset(); ipc.failListeners = false; ipc.pipHandler = null; useBusyStore.setState({ reasons: new Set(), errors: {} }); });
+it('explains the scope of download progress and that installation cannot be cancelled', () => {
+  useBusyStore.setState({ reasons: new Set(['python-download']) });
+  render(<PythonEnvSection />);
+  const t = useI18nStore.getState().t;
+  expect(screen.getByText(t.settingsVenvDownloadProgress)).toBeTruthy();
+  expect(screen.getByText(t.settingsVenvCmdWarning)).toBeTruthy();
+});
 it('shows upgrade failures and allows retry while the old interpreter is incompatible', async () => {
   ipc.invoke.mockImplementation(async (command: string) => {
     if (command === 'get_python_env_info') return { pythonReady: false, packagesReady: false };

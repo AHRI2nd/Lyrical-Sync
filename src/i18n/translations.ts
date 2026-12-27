@@ -564,6 +564,7 @@ export interface Translations {
   settingsVenvChecking: string;
   settingsVenvCheckFailed: string;
   settingsVenvProgressUnavailable: string;
+  settingsVenvDownloadProgress: string;
   settingsVenvInstallBtn: string;
   settingsVenvInstalling: string;
   settingsVenvCmdWarning: string;
@@ -1285,9 +1286,10 @@ const ko: Translations = {
   settingsVenvChecking: "확인 중...",
   settingsVenvCheckFailed: "Python 환경을 확인하지 못했습니다. 새로고침 후 다시 시도하세요.",
   settingsVenvProgressUnavailable: "진행 상황을 표시할 수 없지만 작업은 계속됩니다.",
+  settingsVenvDownloadProgress: "Python 다운로드 진행률 (전체 설치 진행률 아님)",
   settingsVenvInstallBtn: "패키지 자동 설치",
   settingsVenvInstalling: "설치 중...",
-  settingsVenvCmdWarning: "설치에 수 분이 소요될 수 있습니다. 완료될 때까지 창을 닫지 마세요.",
+  settingsVenvCmdWarning: "설치에 수 분이 소요될 수 있으며 진행 중에는 취소할 수 없습니다. 완료될 때까지 기다려 주세요.",
   settingsTabSpotify: "Spotify",
   spotifyClientId: "Client ID",
   spotifyModeToggle: "Spotify 모드",
@@ -2006,9 +2008,10 @@ const en: Translations = {
   settingsVenvChecking: "Checking...",
   settingsVenvCheckFailed: "Could not check the Python environment. Refresh and try again.",
   settingsVenvProgressUnavailable: "Progress details are unavailable, but the operation continues.",
+  settingsVenvDownloadProgress: "Python download progress (not overall installation progress)",
   settingsVenvInstallBtn: "Auto-install packages",
   settingsVenvInstalling: "Installing...",
-  settingsVenvCmdWarning: "Installation may take several minutes. Please do not close this window.",
+  settingsVenvCmdWarning: "Installation may take several minutes and cannot be cancelled while running. Please wait until it finishes.",
   settingsTabSpotify: "Spotify",
   spotifyClientId: "Client ID",
   spotifyModeToggle: "Spotify mode",
@@ -2726,9 +2729,10 @@ const ja: Translations = {
   settingsVenvChecking: "確認中...",
   settingsVenvCheckFailed: "Python環境を確認できませんでした。更新して再試行してください。",
   settingsVenvProgressUnavailable: "進行状況を表示できませんが、処理は続行されます。",
+  settingsVenvDownloadProgress: "Pythonのダウンロード進捗（インストール全体の進捗ではありません）",
   settingsVenvInstallBtn: "パッケージ自動インストール",
   settingsVenvInstalling: "インストール中...",
-  settingsVenvCmdWarning: "インストールには数分かかる場合があります。完了するまでウィンドウを閉じないでください。",
+  settingsVenvCmdWarning: "インストールには数分かかる場合があり、実行中はキャンセルできません。完了するまでお待ちください。",
   settingsTabSpotify: "Spotify",
   spotifyClientId: "クライアントID",
   spotifyModeToggle: "Spotifyモード",

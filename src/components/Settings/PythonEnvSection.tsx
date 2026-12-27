@@ -195,11 +195,14 @@ export function PythonEnvSection({ guide }: { guide?: ReactNode } = {}) {
 
       {/* Python download progress bar */}
       {downloading && (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-col gap-1">
+          <span className="text-xs text-[var(--ls-text-secondary)]">{t.settingsVenvDownloadProgress}</span>
+          <div className="flex items-center gap-2">
           <div className="flex-1 h-1.5 bg-[var(--ls-control)] rounded-full overflow-hidden">
             <div className="h-full bg-[var(--ls-accent)] rounded-full" style={{ width: `${dlPercent}%` }} />
           </div>
           <span className="text-xs text-[var(--ls-text-secondary)] tabular-nums w-9 text-right">{dlPercent}%</span>
+          </div>
         </div>
       )}
 
