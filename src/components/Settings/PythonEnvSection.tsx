@@ -225,10 +225,10 @@ export function PythonEnvSection({ guide }: { guide?: ReactNode } = {}) {
           </button>
         </div>
       )}
-      {(downloading || installing) && (
+      {(downloading || installing || (!loading && !loadError && info && !info.packagesReady)) && (
         <>
           <p className="text-xs text-[var(--ls-playhead)]/80">{t.settingsVenvCmdWarning}</p>
-          {progressUnavailable && (
+          {(downloading || installing) && progressUnavailable && (
             <p role="status" className="text-xs text-[var(--ls-text-secondary)]">{t.settingsVenvProgressUnavailable}</p>
           )}
         </>
