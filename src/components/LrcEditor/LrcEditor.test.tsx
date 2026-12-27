@@ -67,6 +67,30 @@ it("preserves the tools trigger as the focus target when opening range offset", 
   fireEvent.click(item);
   expect(document.activeElement).toBe(trigger);
 });
+it.each([["timeShift", "timeShiftFrom"], ["tsScale", "tsScaleFactor"]] as const)("returns focus to tools after closing %s with Escape", (tool, field) => {
+  const t = useI18nStore.getState().t;
+  const { getByRole } = render(<LrcEditor onPreview={() => {}} />);
+  const trigger = getByRole("button", { name: t.editorTools });
+  fireEvent.click(trigger);
+  fireEvent.click(getByRole("button", { name: t[tool] }));
+  const input = getByRole("spinbutton", { name: t[field] });
+  input.focus();
+  fireEvent.keyDown(input, { key: "Escape" });
+  expect(document.activeElement).toBe(trigger);
+});
+
+it("returns focus and selection to the lyric input after keyboard find closes", async () => {
+  const t = useI18nStore.getState().t;
+  const { container, getByPlaceholderText } = render(<LrcEditor onPreview={() => {}} />);
+  const input = container.querySelector<HTMLInputElement>('[data-line-id="a"] .ls-lyric-input')!;
+  input.focus();
+  input.setSelectionRange(0, 1);
+  fireEvent.keyDown(window, { code: "KeyF", key: "f", metaKey: true });
+  await waitFor(() => expect(document.activeElement).toBe(getByPlaceholderText(t.findPlaceholder)));
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(document.activeElement).toBe(input);
+  expect([input.selectionStart, input.selectionEnd]).toEqual([0, 1]);
+});
 it("resets the time shift range and delta when the document is replaced", () => {
   const t = useI18nStore.getState().t;
   const { getByRole, getAllByRole } = render(<LrcEditor onPreview={() => {}} />);

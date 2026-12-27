@@ -128,6 +128,8 @@ export function LrcEditor({ onPreview, onOpenShortcuts }: { onPreview: () => voi
   // Time Shift state
   const [showTS, setShowTS] = useState(false);
   const [showScale, setShowScale] = useState(false);
+  const findReturnFocus = useRef<{ element: HTMLElement; start: number | null; end: number | null } | null>(null);
+  const toolReturnFocus = useRef<{ shift: HTMLElement | null; scale: HTMLElement | null }>({ shift: null, scale: null });
   const [showBpmSnap, setShowBpmSnap] = useState(false);
   const [showValidation, setShowValidation] = useState(false);
   // 줄 다중선택(일괄 작업)
@@ -846,13 +848,20 @@ export function LrcEditor({ onPreview, onOpenShortcuts }: { onPreview: () => voi
     const handler = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.code === "KeyF" && !anyModalOpen()) {
         e.preventDefault();
+        if (!showFR) {
+          const element = document.activeElement;
+          if (element instanceof HTMLElement) findReturnFocus.current = {
+            element, start: element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ? element.selectionStart : null,
+            end: element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ? element.selectionEnd : null,
+          };
+        }
         setShowFR(true);
         setTimeout(() => findInputRef.current?.focus(), 0);
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, []);
+  }, [showFR]);
 
   const handleAddLine = useCallback(() => {
     addLine();
@@ -868,7 +877,21 @@ export function LrcEditor({ onPreview, onOpenShortcuts }: { onPreview: () => voi
     pendingReplaceNextMatchRef.current = null;
     setShowFR(false);
     setMatchPos(0);
+    const target = findReturnFocus.current;
+    findReturnFocus.current = null;
+    if (target?.element.isConnected) {
+      target.element.focus({ preventScroll: true });
+      if ((target.element instanceof HTMLInputElement || target.element instanceof HTMLTextAreaElement) && target.start !== null && target.end !== null) {
+        target.element.setSelectionRange(target.start, target.end);
+      }
+    }
   }, []);
+
+  const closeTimeTool = (tool: "shift" | "scale") => {
+    if (tool === "shift") setShowTS(false); else setShowScale(false);
+    const target = toolReturnFocus.current[tool];
+    if (target?.isConnected) target.focus({ preventScroll: true });
+  };
 
   const handleFRPrev = useCallback(() => {
     setMatchPos((p) => (p > 0 ? p - 1 : matches.length - 1));
@@ -911,7 +934,7 @@ export function LrcEditor({ onPreview, onOpenShortcuts }: { onPreview: () => voi
 
   const handleShiftApply = useCallback((fromIdx: number, toIdx: number, delta: number) => {
     shiftTimeRange(fromIdx, toIdx, delta);
-    setShowTS(false);
+    closeTimeTool("shift");
   }, [shiftTimeRange]);
 
   const runAiSyncNow = () => {
@@ -1057,9 +1080,14 @@ export function LrcEditor({ onPreview, onOpenShortcuts }: { onPreview: () => voi
             t={t} showFR={showFR} showTS={showTS} showScale={showScale}
             statsLabel={!charMode && stats.total > 0 ? `${t.validationTitle} · ${stats.pct}%${warnings.size > 0 ? ` · ⚠ ${warnings.size}` : ""}` : undefined}
             onOpenValidation={!charMode && stats.total > 0 ? () => setShowValidation(true) : undefined}
-            onToggleFR={() => { setShowFR((v) => !v); setTimeout(() => findInputRef.current?.focus(), 0); }}
-            onToggleTS={() => setShowTS((v) => !v)}
-            onToggleScale={() => setShowScale((v) => !v)}
+            onToggleFR={() => {
+              if (showFR) { handleFRClose(); return; }
+              const element = document.activeElement;
+              if (element instanceof HTMLElement) findReturnFocus.current = { element, start: null, end: null };
+              setShowFR(true); setTimeout(() => findInputRef.current?.focus(), 0);
+            }}
+            onToggleTS={() => { if (showTS) closeTimeTool("shift"); else { toolReturnFocus.current.shift = document.activeElement as HTMLElement; setShowTS(true); } }}
+            onToggleScale={() => { if (showScale) closeTimeTool("scale"); else { toolReturnFocus.current.scale = document.activeElement as HTMLElement; setShowScale(true); } }}
             onOpenBpmSnap={() => setShowBpmSnap(true)}
           />
           </>)}
@@ -1112,14 +1140,14 @@ export function LrcEditor({ onPreview, onOpenShortcuts }: { onPreview: () => voi
           lineCount={lines.length}
           defaultFrom={(activeLineId ? lines.findIndex((l) => l.id === activeLineId) : 0) + 1}
           onApply={handleShiftApply}
-          onClose={() => setShowTS(false)}
+          onClose={() => closeTimeTool("shift")}
         />
       )}
 
       {showScale && (
         <ScaleBar
-          onApply={(factor) => { scaleTimestamps(factor); setShowScale(false); }}
-          onClose={() => setShowScale(false)}
+          onApply={(factor) => { scaleTimestamps(factor); closeTimeTool("scale"); }}
+          onClose={() => closeTimeTool("scale")}
         />
       )}
 
