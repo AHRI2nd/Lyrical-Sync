@@ -21,6 +21,8 @@ it('explains the scope of download progress and that installation cannot be canc
   const t = useI18nStore.getState().t;
   expect(screen.getByText(t.settingsVenvDownloadProgress)).toBeTruthy();
   expect(screen.getByText(t.settingsVenvCmdWarning)).toBeTruthy();
+  expect(screen.queryByText('0%')).toBeNull();
+  expect(screen.getByRole('progressbar', { name: t.settingsVenvDownloadProgress }).hasAttribute('aria-valuenow')).toBe(false);
 });
 it('shows upgrade failures and allows retry while the old interpreter is incompatible', async () => {
   ipc.invoke.mockImplementation(async (command: string) => {

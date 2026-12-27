@@ -30,7 +30,7 @@ export function PythonEnvSection({ guide }: { guide?: ReactNode } = {}) {
   const [loadError, setLoadError] = useState(false);
   const refreshIdRef = useRef(0);
   const downloading = useBusyStore((state) => state.reasons.has("python-download"));
-  const [dlPercent, setDlPercent] = useState(0);
+  const [dlPercent, setDlPercent] = useState<number | null>(null);
   const installing = useBusyStore((state) => state.reasons.has("python-packages"));
   const [progressUnavailable, setProgressUnavailable] = useState(false);
   const [installLog, setInstallLog] = useState<string[]>([]);
@@ -87,7 +87,7 @@ export function PythonEnvSection({ guide }: { guide?: ReactNode } = {}) {
   useEffect(() => {
     return listenSafely((isActive) => listen<{ percent: number; done: boolean }>("python-download-progress", (e) => {
       if (!isActive() || !mounted.current) return;
-      setDlPercent(e.payload.percent);
+      setDlPercent(e.payload.percent > 0 ? e.payload.percent : null);
     }), () => {
       if (mounted.current) setProgressUnavailable(true);
     });
@@ -118,7 +118,7 @@ export function PythonEnvSection({ guide }: { guide?: ReactNode } = {}) {
     if (busy.has("python-download") || busy.has("python-packages")) return;
     const busyId = "python-download";
     useBusyStore.getState().markBusy(busyId);
-    setDlPercent(0);
+    setDlPercent(null);
     setInstallLog([]);
     useBusyStore.getState().clearError(busyId);
     try {
@@ -198,10 +198,10 @@ export function PythonEnvSection({ guide }: { guide?: ReactNode } = {}) {
         <div className="flex flex-col gap-1">
           <span className="text-xs text-[var(--ls-text-secondary)]">{t.settingsVenvDownloadProgress}</span>
           <div className="flex items-center gap-2">
-          <div className="flex-1 h-1.5 bg-[var(--ls-control)] rounded-full overflow-hidden">
-            <div className="h-full bg-[var(--ls-accent)] rounded-full" style={{ width: `${dlPercent}%` }} />
+          <div role="progressbar" aria-label={t.settingsVenvDownloadProgress} aria-valuemin={0} aria-valuemax={100} aria-valuenow={dlPercent ?? undefined} className="flex-1 h-1.5 bg-[var(--ls-control)] rounded-full overflow-hidden">
+            <div className="h-full bg-[var(--ls-accent)] rounded-full" style={{ width: `${dlPercent ?? 0}%` }} />
           </div>
-          <span className="text-xs text-[var(--ls-text-secondary)] tabular-nums w-9 text-right">{dlPercent}%</span>
+          <span className="text-xs text-[var(--ls-text-secondary)] tabular-nums text-right">{dlPercent === null ? t.settingsVenvChecking : `${dlPercent}%`}</span>
           </div>
         </div>
       )}
