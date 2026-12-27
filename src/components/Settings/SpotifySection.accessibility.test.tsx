@@ -74,3 +74,15 @@ it('allows keyboard focus on the unavailable mode and explains why it cannot be 
     expect(toggle).not.toHaveBeenCalled();
   } finally { service.useServiceStore.setState({ isLoggedIn: loggedIn }); }
 });
+
+it('reports local playback when a saved Spotify mode has no login', async () => {
+  const service = await import('../../stores/useServiceStore');
+  const loggedIn = service.useServiceStore.getState().isLoggedIn;
+  service.useServiceStore.setState({ isLoggedIn: false });
+  try {
+    const t = useI18nStore.getState().t;
+    render(<SpotifySection clientId="client" onSaveClientId={() => {}} spotifyMode onToggleMode={() => {}} />);
+    expect(screen.getByRole('switch', { name: t.spotifyModeToggle }).getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByText(t.spotifyModeLocal)).toBeTruthy();
+  } finally { service.useServiceStore.setState({ isLoggedIn: loggedIn }); }
+});
