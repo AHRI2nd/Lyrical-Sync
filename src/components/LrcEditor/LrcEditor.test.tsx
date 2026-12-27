@@ -78,6 +78,20 @@ it.each([["timeShift", "timeShiftFrom"], ["tsScale", "tsScaleFactor"]] as const)
   fireEvent.keyDown(input, { key: "Escape" });
   expect(document.activeElement).toBe(trigger);
 });
+it.each([["timeShift", "timeShiftFrom"], ["tsScale", "tsScaleFactor"]] as const)("keeps find open when Escape closes %s", (tool, field) => {
+  const t = useI18nStore.getState().t;
+  const { getByRole, getByPlaceholderText } = render(<LrcEditor onPreview={() => {}} />);
+  const trigger = getByRole("button", { name: t.editorTools });
+  fireEvent.click(trigger);
+  fireEvent.click(getByRole("button", { name: t.findReplace }));
+  fireEvent.click(trigger);
+  fireEvent.click(getByRole("button", { name: t[tool] }));
+  const input = getByRole("spinbutton", { name: t[field] });
+  input.focus();
+  fireEvent.keyDown(input, { key: "Escape" });
+  expect(getByPlaceholderText(t.findPlaceholder)).toBeTruthy();
+  expect(document.activeElement).toBe(trigger);
+});
 
 it("returns focus and selection to the lyric input after keyboard find closes", async () => {
   const t = useI18nStore.getState().t;

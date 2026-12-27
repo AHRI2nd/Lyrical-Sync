@@ -21,7 +21,7 @@ export function FindReplaceBar({
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !isComposingKeyEvent(e)) onClose();
+      if (e.key === "Escape" && !e.defaultPrevented && !isComposingKeyEvent(e)) onClose();
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
