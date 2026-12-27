@@ -551,6 +551,22 @@ describe("AudioPlayer — local audio loading", () => {
     expect(useLrcStore.getState().doc.metadata).toMatchObject({ title: "", artist: "" });
   });
 
+  it("clears playback failure guidance when a different audio file is selected", async () => {
+    vi.mocked(invoke).mockImplementation((command: string) => command === "prepare_audio_stream"
+      ? Promise.reject(new Error("bad audio")) as ReturnType<typeof invoke>
+      : Promise.resolve(undefined) as ReturnType<typeof invoke>);
+    resetLrc([{ id: "line", text: "kept lyric", timestamp: null }], null);
+    useLrcStore.setState({ audioPath: "/music/broken.mp3" });
+    const { findByText, queryByText } = render(<AudioPlayer />);
+    const hint = useI18nStore.getState().t.audioPlaybackFailureHint;
+    await findByText(hint);
+    mockSuccessfulAudioStream();
+    act(() => useLrcStore.getState().setAudioPath("/music/good.mp3"));
+    await waitFor(() => expect(loadSpy).toHaveBeenCalled());
+    expect(queryByText(hint)).toBeNull();
+    expect(useLrcStore.getState().doc.lines[0].text).toBe("kept lyric");
+  });
+
   it("imports empty metadata fields after audio loads successfully", async () => {
     vi.mocked(invoke).mockImplementation((command: string) => command === "read_audio_metadata"
       ? Promise.resolve({ title: "Tagged title", artist: "Tagged artist", album: "" }) as ReturnType<typeof invoke>
