@@ -295,7 +295,8 @@ export const useLrcStore = create<LrcStore>((rawSet, get) => {
           // A failed read cannot establish that the staged content was published.
         }
       }
-      return { success: false, path, revision, docRef: doc, fileHash: null, durabilityUnconfirmed: false };
+      if (!isCurrent()) return { success: false, path, revision, docRef: doc, fileHash: null, durabilityUnconfirmed: false };
+      throw error;
     }
   };
 

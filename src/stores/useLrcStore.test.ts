@@ -1277,12 +1277,10 @@ describe("useLrcStore — save completion races", () => {
     expect(useLrcStore.getState().isDirty).toBe(true);
   });
 
-  it("does not close the undo group after a failed save", async () => {
+  it("throws a write failure without closing the undo group", async () => {
     vi.mocked(invoke).mockRejectedValue(new Error("write failed"));
     useLrcStore.getState().updateLine("1", { text: "first edit" });
-    // saveLrc returns false on failure instead of throwing
-    const result = await useLrcStore.getState().saveLrc();
-    expect(result).toBe(false);
+    await expect(useLrcStore.getState().saveLrc()).rejects.toThrow("write failed");
     useLrcStore.getState().updateLine("1", { text: "second edit" });
 
     useLrcStore.getState().undo();
