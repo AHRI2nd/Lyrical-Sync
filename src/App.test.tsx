@@ -18,9 +18,10 @@ if (typeof globalThis.localStorage === "undefined") {
 
 // App.tsx가 마운트 시 건드리는 Tauri API 전부 스텁 — 이 테스트는 드래그앤드롭 충돌
 // 해소 로직(App.tsx 자체)만 검증하므로, 실제 IPC/OS 연동은 필요 없음.
-const { dragDropHandler, dialogOpen, closeRequestedHandler, closeWindow, startDragging, exitApplication, eventListen, appMenuHandlers, appMenuContext, invokeMock } = vi.hoisted(() => ({
+const { dragDropHandler, dialogOpen, dialogSave, closeRequestedHandler, closeWindow, startDragging, exitApplication, eventListen, appMenuHandlers, appMenuContext, invokeMock } = vi.hoisted(() => ({
   dragDropHandler: { current: null as ((e: unknown) => void) | null },
   dialogOpen: vi.fn(),
+  dialogSave: vi.fn(),
   closeRequestedHandler: { current: null as ((event: { preventDefault: () => void }) => void) | null },
   closeWindow: vi.fn(() => Promise.resolve()),
   startDragging: vi.fn(() => Promise.resolve()),
@@ -40,7 +41,7 @@ vi.mock("@tauri-apps/api/webview", () => ({
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: (...args: unknown[]) => eventListen(...args) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: dialogOpen, save: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: dialogOpen, save: dialogSave }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 vi.mock("@tauri-apps/plugin-process", () => ({ exit: exitApplication }));
 vi.mock("@tauri-apps/api/window", () => ({
@@ -111,6 +112,7 @@ describe("App — drag-and-drop conflict resolution", () => {
     closeWindow.mockClear();
     exitApplication.mockClear();
     dialogOpen.mockReset();
+    dialogSave.mockReset();
     eventListen.mockReset().mockResolvedValue(() => {});
     invokeMock.mockReset().mockResolvedValue(undefined);
     appMenuContext.current = null;
@@ -876,6 +878,23 @@ describe("App — recovery lifecycle", () => {
     } finally {
       useLrcStore.setState({ saveLrc: originalSaveLrc });
     }
+  });
+  it("keeps recovery data after exporting a dirty restored document to SRT", async () => {
+    const doc = defaultDocument();
+    doc.lines = [{ id: "recovered", text: "Recovered lyric", timestamp: 1 }];
+    expect(saveRecoverySnapshot(doc, null, null, null, null, "previous-app-instance", 4, 7)).toBe(true);
+    dialogSave.mockResolvedValue("/tmp/recovered.srt");
+    vi.spyOn(useLrcStore.getState(), "saveLrcAs").mockResolvedValue(true);
+    const user = userEvent.setup();
+    render(<App />);
+    const t = useI18nStore.getState().t;
+    await user.click(screen.getByText(t.recovery.restore));
+    act(() => useLrcStore.getState().updateLine("recovered", { text: "Edited recovered lyric" }));
+    await clickHeaderAction(t.saveAs);
+    await user.click(screen.getByRole("button", { name: /SubRip/ }));
+    await waitFor(() => expect(screen.getByText(t.toast.saved)).toBeTruthy());
+    expect(useLrcStore.getState().isDirty).toBe(true);
+    expect(loadRecoverySnapshot()?.doc.lines[0]?.text).toBe("Recovered lyric");
   });
   it("clears the prior recovery snapshot when another document replaces the restored one", () => {
     const doc = defaultDocument();

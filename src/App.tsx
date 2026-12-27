@@ -543,7 +543,7 @@ function App() {
     const needsExtensionNotice = isLrcExport && needsInlineTimestampEscape(useLrcStore.getState().doc);
     p.then((written) => {
       if (!written) return;
-      if (!clearRestoredRecoverySnapshot()) toast.error(t.recovery.discardFailed);
+      if (!useLrcStore.getState().isDirty && !clearRestoredRecoverySnapshot()) toast.error(t.recovery.discardFailed);
       toast.success(t.toast.saved);
       if (needsExtensionNotice && !lrcExtensionNoticeShown.current.shown) {
         toast.info(t.toast.lrcInlineEscapeNotice);
