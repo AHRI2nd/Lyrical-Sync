@@ -93,7 +93,7 @@ try:
 
     sys.stderr.write("[ctc] building and installing (this may take several minutes)...\n")
     sys.stderr.flush()
-    ret = run_pip("install", "--no-build-isolation", "--no-deps", src_dir)
+    ret = run_pip("install", "--no-cache-dir", "--no-build-isolation", "--no-deps", src_dir)
     if ret != 0:
         sys.stderr.write("[ctc] install failed (see above for compiler errors)\n")
         sys.stderr.flush()

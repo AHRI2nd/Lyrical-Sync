@@ -55,6 +55,7 @@ fn ctc_archive_install_command(
             "--isolated",
             "--disable-pip-version-check",
             "install",
+            "--no-cache-dir",
             "--no-build-isolation",
             "--no-deps",
         ])
@@ -534,6 +535,7 @@ async fn install_python_packages_unlocked(app: AppHandle) -> Result<(), String> 
                 "pip",
                 "--isolated",
                 "install",
+                "--no-cache-dir",
                 "--require-hashes",
                 "--only-binary=:all:",
                 "--prefer-binary",
@@ -819,6 +821,7 @@ mod isolated_python_environment_tests {
                 "--isolated",
                 "--disable-pip-version-check",
                 "install",
+                "--no-cache-dir",
                 "--no-build-isolation",
                 "--no-deps",
                 "ctc.tar.gz"
