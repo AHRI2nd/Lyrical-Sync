@@ -8,6 +8,8 @@ use tauri::{AppHandle, Manager};
 const PREFIX: &str = "lyrical-sync-recovery";
 const MAX_ENTRIES: usize = 128;
 const MAX_MARKER_BYTES: u64 = 16384;
+const MAX_MARKER_FILES: usize = 4096;
+const MAX_MARKER_STORE_BYTES: u64 = 16 * 1024 * 1024;
 
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -22,6 +24,34 @@ struct Marker {
     fingerprints: Vec<String>,
     #[serde(default)]
     cancelled: bool,
+}
+
+#[derive(Clone, Copy, Default)]
+struct MarkerStoreUsage {
+    files: usize,
+    bytes: u64,
+}
+
+fn check_marker_capacity(
+    usage: MarkerStoreUsage,
+    added_bytes: u64,
+    replaces_existing: bool,
+    max_files: usize,
+    max_bytes: u64,
+) -> Result<(), String> {
+    let files = usage.files + usize::from(!replaces_existing);
+    let bytes = if replaces_existing {
+        usage.bytes
+    } else {
+        usage
+            .bytes
+            .checked_add(added_bytes)
+            .ok_or("Recovery discard store is full")?
+    };
+    if files > max_files || bytes > max_bytes {
+        return Err("Recovery discard store is full; recovery data was kept".into());
+    }
+    Ok(())
 }
 
 // Separate processes and windows share the same directory. Keep a stable lock
@@ -72,11 +102,12 @@ fn marker_directory(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map(|dir| dir.join("recovery-discard-markers")).map_err(|e| e.to_string())
 }
 
-fn read_markers(dir: &Path) -> Result<HashSet<String>, String> {
+fn read_markers(dir: &Path) -> Result<(HashSet<String>, MarkerStoreUsage), String> {
     let mut known = HashSet::new();
+    let mut usage = MarkerStoreUsage::default();
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(known),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok((known, usage)),
         Err(error) => return Err(error.to_string()),
     };
     for entry in entries {
@@ -85,6 +116,11 @@ fn read_markers(dir: &Path) -> Result<HashSet<String>, String> {
         if !is_marker_name(&name) { continue; }
         let metadata = fs::symlink_metadata(entry.path()).map_err(|e| e.to_string())?;
         if !metadata.is_file() || metadata.len() > MAX_MARKER_BYTES { return Err("Invalid recovery discard marker".into()); }
+        usage.files += 1;
+        usage.bytes = usage.bytes.checked_add(metadata.len()).ok_or("Recovery discard store is full")?;
+        if usage.files > MAX_MARKER_FILES || usage.bytes > MAX_MARKER_STORE_BYTES {
+            return Err("Recovery discard store exceeds its safe limit".into());
+        }
         let data = fs::read(entry.path()).map_err(|e| e.to_string())?;
         let marker: Marker = serde_json::from_slice(&data).map_err(|e| e.to_string())?;
         if marker.version != 1 || marker.fingerprints.len() > MAX_ENTRIES || (marker.cancelled && !marker.fingerprints.is_empty()) || marker.fingerprints.iter().any(|s| s.len() != 64 || !s.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())) {
@@ -92,7 +128,7 @@ fn read_markers(dir: &Path) -> Result<HashSet<String>, String> {
         }
         if !marker.cancelled { known.extend(marker.fingerprints); }
     }
-    Ok(known)
+    Ok((known, usage))
 }
 
 fn record_marker(dir: &Path, entries: &[RecoveryValue], id: &str) -> Result<String, String> {
@@ -101,16 +137,18 @@ fn record_marker(dir: &Path, entries: &[RecoveryValue], id: &str) -> Result<Stri
     let fingerprints = entries.iter().map(fingerprint).collect::<Result<Vec<_>, _>>()?;
     let _lock = lock_store(dir)?;
     // Verify the existing store before writing, including malformed markers.
-    read_markers(dir)?;
-    if dir.join(format!("{id}.json")).exists() { return Err("Recovery discard marker already exists".into()); }
+    let (_, usage) = read_markers(dir)?;
+    let path = dir.join(format!("{id}.json"));
+    if path.exists() { return Err("Recovery discard marker already exists".into()); }
     let serialized = serde_json::to_string(&Marker { version: 1, fingerprints, cancelled: false }).map_err(|e| e.to_string())?;
-    crate::atomic_write::write_atomic(&dir.join(format!("{id}.json")), &serialized).map_err(|e| e.to_string())?;
+    check_marker_capacity(usage, serialized.len() as u64, false, MAX_MARKER_FILES, MAX_MARKER_STORE_BYTES)?;
+    crate::atomic_write::write_atomic(&path, &serialized).map_err(|e| e.to_string())?;
     Ok(id.to_owned())
 }
 
 fn matching_keys(dir: &Path, entries: &[RecoveryValue]) -> Result<Vec<String>, String> {
     let _lock = lock_store(dir)?;
-    let known = read_markers(dir)?;
+    let (known, _) = read_markers(dir)?;
     let mut matches = Vec::new();
     for entry in entries {
         if known.contains(&fingerprint(entry)?) { matches.push(entry.key.clone()); }
@@ -122,11 +160,14 @@ fn remove_marker(dir: &Path, id: &str) -> Result<(), String> {
     let name = format!("{id}.json");
     if !is_marker_name(&name) { return Err("Invalid recovery discard marker ID".into()); }
     let _lock = lock_store(dir)?;
+    let (_, usage) = read_markers(dir)?;
     let cancelled = Marker { version: 1, fingerprints: Vec::new(), cancelled: true };
     let serialized = serde_json::to_string(&cancelled).map_err(|e| e.to_string())?;
     // Persist the cancellation even if the record has not arrived yet.
     // A late record with this ID will then be rejected, including after restart.
-    crate::atomic_write::write_atomic(&dir.join(name), &serialized).map_err(|e| e.to_string())
+    let path = dir.join(name);
+    check_marker_capacity(usage, serialized.len() as u64, path.exists(), MAX_MARKER_FILES, MAX_MARKER_STORE_BYTES)?;
+    crate::atomic_write::write_atomic(&path, &serialized).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -218,6 +259,31 @@ mod tests {
         let result = lock_store_with_timeout(dir.path(), std::time::Duration::from_millis(30));
         assert!(result.is_err());
         assert!(start.elapsed() < std::time::Duration::from_secs(2));
+    }
+
+    #[test]
+    fn marker_store_limits_reject_new_records_but_allow_replacing_an_existing_decision() {
+        let full = MarkerStoreUsage { files: 2, bytes: 8 };
+        assert!(check_marker_capacity(full, 1, false, 2, 16).is_err());
+        assert!(check_marker_capacity(full, 9, false, 3, 16).is_err());
+        assert!(check_marker_capacity(full, 16, true, 2, 8).is_ok());
+        assert!(check_marker_capacity(full, 1, false, 3, 8).is_err());
+    }
+
+    #[test]
+    fn marker_store_scan_at_the_file_limit_is_bounded_and_excess_fails_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let marker = serde_json::to_vec(&Marker { version: 1, fingerprints: Vec::new(), cancelled: true }).unwrap();
+        for index in 0..MAX_MARKER_FILES {
+            fs::write(dir.path().join(format!("{index:032x}.json")), &marker).unwrap();
+        }
+
+        let start = std::time::Instant::now();
+        assert!(matching_keys(dir.path(), &[entry("lyrical-sync-recovery:old", "draft")]).unwrap().is_empty());
+        assert!(start.elapsed() < std::time::Duration::from_secs(5));
+
+        fs::write(dir.path().join(format!("{:032x}.json", MAX_MARKER_FILES)), &marker).unwrap();
+        assert!(matching_keys(dir.path(), &[entry("lyrical-sync-recovery:old", "draft")]).is_err());
     }
 
     #[test]
