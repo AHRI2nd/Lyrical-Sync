@@ -711,14 +711,15 @@ mod token_file_tests {
     #[cfg(windows)]
     #[test]
     fn restricted_token_file_has_only_expected_sid_access() {
+        use super::current_windows_acl_grant_user;
         use std::os::windows::ffi::OsStrExt;
         use windows::core::{PCWSTR, PWSTR};
-        use windows::Win32::Foundation::{HLOCAL, LocalFree};
+        use windows::Win32::Foundation::{HLOCAL, LocalFree, WIN32_ERROR};
         use windows::Win32::Security::Authorization::{
             ConvertSecurityDescriptorToStringSecurityDescriptorW, GetNamedSecurityInfoW,
             SE_FILE_OBJECT, SDDL_REVISION_1,
         };
-        use windows::Win32::Security::DACL_SECURITY_INFORMATION;
+        use windows::Win32::Security::{DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR};
 
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("token.dat");
@@ -728,7 +729,7 @@ mod token_file_tests {
             .encode_wide()
             .chain(Some(0))
             .collect::<Vec<_>>();
-        let mut descriptor = std::ptr::null_mut();
+        let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
         let result = unsafe {
             GetNamedSecurityInfoW(
                 PCWSTR(wide_path.as_ptr()),
@@ -738,10 +739,10 @@ mod token_file_tests {
                 None,
                 None,
                 None,
-                &mut descriptor,
+                &mut descriptor as *mut PSECURITY_DESCRIPTOR,
             )
         };
-        assert_eq!(result, 0, "could not read token file security descriptor");
+        assert_eq!(result, WIN32_ERROR(0), "could not read token file security descriptor");
         assert!(!descriptor.is_null(), "security descriptor was null");
 
         let mut security_descriptor = PWSTR::null();
