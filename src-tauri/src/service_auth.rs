@@ -729,7 +729,7 @@ mod token_file_tests {
             .encode_wide()
             .chain(Some(0))
             .collect::<Vec<_>>();
-        let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        let mut descriptor = PSECURITY_DESCRIPTOR(std::ptr::null_mut());
         let result = unsafe {
             GetNamedSecurityInfoW(
                 PCWSTR(wide_path.as_ptr()),
@@ -743,7 +743,7 @@ mod token_file_tests {
             )
         };
         assert_eq!(result, WIN32_ERROR(0), "could not read token file security descriptor");
-        assert!(!descriptor.is_null(), "security descriptor was null");
+        assert!(!descriptor.0.is_null(), "security descriptor was null");
 
         let mut security_descriptor = PWSTR::null();
         let conversion = unsafe {
@@ -762,7 +762,7 @@ mod token_file_tests {
         let sddl_result = unsafe { security_descriptor.to_string() };
         unsafe {
             LocalFree(Some(HLOCAL(security_descriptor.0.cast())));
-            LocalFree(Some(HLOCAL(descriptor.cast())));
+            LocalFree(Some(HLOCAL(descriptor.0.cast())));
         }
         let sddl = sddl_result.unwrap();
 
