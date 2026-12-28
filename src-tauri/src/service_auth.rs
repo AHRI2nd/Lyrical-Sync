@@ -711,33 +711,73 @@ mod token_file_tests {
     #[cfg(windows)]
     #[test]
     fn restricted_token_file_has_only_expected_sid_access() {
+        use std::os::windows::ffi::OsStrExt;
+        use windows::core::{PCWSTR, PWSTR};
+        use windows::Win32::Foundation::{HLOCAL, LocalFree};
+        use windows::Win32::Security::Authorization::{
+            ConvertSecurityDescriptorToStringSecurityDescriptorW, GetNamedSecurityInfoW,
+            SE_FILE_OBJECT, SDDL_REVISION_1,
+        };
+        use windows::Win32::Security::DACL_SECURITY_INFORMATION;
+
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("token.dat");
         write_restricted_token_file(&path, "synthetic-token").unwrap();
-        let script = r#"
-            $acl = Get-Acl -LiteralPath $env:LYRICAL_TEST_TOKEN_PATH
-            if (-not $acl.AreAccessRulesProtected) { throw 'ACL inheritance is enabled' }
-            $current = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-            $expected = @($current, 'S-1-5-18') | Select-Object -Unique
-            $rules = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
-            if ($rules.Count -ne $expected.Count) { throw 'Unexpected ACE count' }
-            foreach ($rule in $rules) {
-                if ($rule.IsInherited -or $rule.AccessControlType -ne 'Allow' -or
-                    $rule.FileSystemRights -ne [Security.AccessControl.FileSystemRights]::FullControl -or
-                    $rule.IdentityReference.Value -notin $expected) { throw 'Unexpected ACE' }
-            }
-            foreach ($sid in $expected) {
-                if (@($rules | Where-Object { $_.IdentityReference.Value -eq $sid }).Count -ne 1) {
-                    throw 'Missing or duplicate SID'
-                }
-            }
-        "#;
-        let output = std::process::Command::new("powershell.exe")
-            .args(["-NoProfile", "-NonInteractive", "-Command", script])
-            .env("LYRICAL_TEST_TOKEN_PATH", &path)
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "ACL verification failed: {}", String::from_utf8_lossy(&output.stderr));
+        let wide_path = path
+            .as_os_str()
+            .encode_wide()
+            .chain(Some(0))
+            .collect::<Vec<_>>();
+        let mut descriptor = std::ptr::null_mut();
+        let result = unsafe {
+            GetNamedSecurityInfoW(
+                PCWSTR(wide_path.as_ptr()),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                None,
+                None,
+                None,
+                None,
+                &mut descriptor,
+            )
+        };
+        assert_eq!(result, 0, "could not read token file security descriptor");
+        assert!(!descriptor.is_null(), "security descriptor was null");
+
+        let mut security_descriptor = PWSTR::null();
+        let conversion = unsafe {
+            ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                descriptor,
+                SDDL_REVISION_1,
+                DACL_SECURITY_INFORMATION,
+                &mut security_descriptor,
+                None,
+            )
+        };
+        assert!(
+            conversion.is_ok(),
+            "could not format token file security descriptor"
+        );
+        let sddl_result = unsafe { security_descriptor.to_string() };
+        unsafe {
+            LocalFree(Some(HLOCAL(security_descriptor.0.cast())));
+            LocalFree(Some(HLOCAL(descriptor.cast())));
+        }
+        let sddl = sddl_result.unwrap();
+
+        let current_sid = current_windows_acl_grant_user()
+            .unwrap()
+            .strip_prefix('*')
+            .unwrap()
+            .strip_suffix(":F")
+            .unwrap()
+            .to_owned();
+        let current_first = format!("D:P(A;;FA;;;{current_sid})(A;;FA;;;SY)");
+        let system_first = format!("D:P(A;;FA;;;SY)(A;;FA;;;{current_sid})");
+        assert!(
+            sddl == current_first || sddl == system_first,
+            "unexpected token file DACL: {sddl}"
+        );
     }
 
     #[test]
