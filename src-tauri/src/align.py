@@ -420,8 +420,14 @@ def main():
                 raise ValueError("Invalid native audio stream format")
             frames = read_pcm_stream(sys.stdin.buffer, args.audio_channels)
             mono = frames.mean(axis=1, dtype=np.float32)
+            # frames is a view backed by the full interleaved PCM bytearray.
+            # Release that potentially large input before resampling/inference.
+            del frames
             audio_waveform = (mono if args.audio_sample_rate == 16_000 else
                               librosa.resample(mono, orig_sr=args.audio_sample_rate, target_sr=16_000))
+            # The 16 kHz case is still owned by audio_waveform; otherwise this
+            # releases the temporary mono buffer before emission generation.
+            del mono
         else:
             # The pinned aligner wrapper copies librosa's already-float32 array.
             # Call the same decoder settings directly to keep one waveform allocation.

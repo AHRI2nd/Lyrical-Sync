@@ -214,8 +214,8 @@ printf 'python %s\n' "$*" >> "$GH_LOG"
         self.assertIn('macOS 14',english)
         self.assertIn('0.6.3',english)
         self.assertIn('unsaved-work protections',english)
-        self.assertIn('0.6.3 이하에서 업데이트하는 경우',korean)
-        self.assertIn('0.6.3 以前から更新する場合',japanese)
+        self.assertIn('0.6.3 이하에서 업데이트할 때 유의 사항',korean)
+        self.assertIn('0.6.3 以前から更新する場合の注意',japanese)
         self.assertIn('새 미저장 작업 보호 기능이 소급 적용되지 않습니다',korean)
         self.assertIn('未保存作業の保護機能は遡及適用されません',japanese)
 

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-match-recovery-discards"
+description = "Enables the match_recovery_discards command without any pre-configured scope."
+commands.allow = ["match_recovery_discards"]
+
+[[permission]]
+identifier = "deny-match-recovery-discards"
+description = "Denies the match_recovery_discards command without any pre-configured scope."
+commands.deny = ["match_recovery_discards"]

@@ -3,6 +3,8 @@ import { isRecord, isFiniteNumber, isNullableString } from "./storage";
 const KEY = "lyrical-sync-recovery";
 const KEY_PREFIX = `${KEY}:`;
 const RECOVERY_INSTANCE_ID = createRecoveryInstanceId();
+const discardedRecoveryValues = new Map<string, string>();
+export interface RecoveryStorageValue { key: string; value: string }
 export interface RecoverySnapshot {
   doc: LrcDocument;
   lrcPath: string | null;
@@ -87,6 +89,49 @@ function parseSnapshot(raw: string): RecoverySnapshot | null {
   } catch { return null; }
 }
 
+export function recoveryValuesForStartup(): RecoveryStorageValue[] {
+  const entries: RecoveryStorageValue[] = [];
+  for (let index = 0; index < localStorage.length; index++) {
+    const key = localStorage.key(index);
+    if (!key || (key !== KEY && !key.startsWith(KEY_PREFIX))) continue;
+    const value = localStorage.getItem(key);
+    if (value !== null) entries.push({ key, value });
+  }
+  return entries;
+}
+
+export function suppressDiscardedRecoveryValues(entries: RecoveryStorageValue[], keys: string[]): void {
+  discardedRecoveryValues.clear();
+  const matched = new Set(keys);
+  for (const entry of entries) {
+    if (matched.has(entry.key)) discardedRecoveryValues.set(entry.key, entry.value);
+  }
+}
+
+export function recoveryValueForDiscard(expected?: RecoverySnapshot): RecoveryStorageValue | null {
+  const key = expected?.storageKey ?? keyForSession(RECOVERY_INSTANCE_ID);
+  const value = localStorage.getItem(key);
+  if (value === null) return null;
+  if (expected) {
+    const parsed = parseSnapshot(value);
+    if (!parsed || JSON.stringify({ ...parsed, storageKey: key }) !== JSON.stringify(expected)) return null;
+  }
+  return { key, value };
+}
+
+export function recoveryValueForSession(sessionId: string): RecoveryStorageValue | null {
+  const key = keyForSession(sessionId);
+  const value = localStorage.getItem(key);
+  return value === null ? null : { key, value };
+}
+
+export function clearRecoveryStorageValue(entry: RecoveryStorageValue): boolean {
+  try {
+    if (localStorage.getItem(entry.key) === entry.value) localStorage.removeItem(entry.key);
+    return true;
+  } catch { return false; }
+}
+
 export function loadRecoverySnapshot(): RecoverySnapshot | null {
   try {
     const candidates: RecoverySnapshot[] = [];
@@ -95,6 +140,7 @@ export function loadRecoverySnapshot(): RecoverySnapshot | null {
       if (!key || (key !== KEY && !key.startsWith(KEY_PREFIX))) continue;
       const raw = localStorage.getItem(key);
       if (!raw) continue;
+      if (discardedRecoveryValues.get(key) === raw) continue;
       const snapshot = parseSnapshot(raw);
       if (snapshot) candidates.push({ ...snapshot, storageKey: key });
     }

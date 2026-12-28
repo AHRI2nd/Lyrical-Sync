@@ -21,6 +21,7 @@ mod path_validation;
 mod platform_profile;
 mod python_runtime;
 mod recent_file_grants;
+mod recovery_discard;
 use recent_file_grants::RecentFileGrants;
 mod service_auth;
 use service_auth::*;
@@ -852,6 +853,9 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            recovery_discard::record_recovery_discard,
+            recovery_discard::match_recovery_discards,
+            recovery_discard::remove_recovery_discard,
             clear_recent_file_grants,
             read_lrc_file,
             read_lrc_file_with_hash,

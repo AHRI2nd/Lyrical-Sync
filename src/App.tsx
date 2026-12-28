@@ -23,7 +23,8 @@ import { safeUnlisten } from "./utils/safeUnlisten";
 import { isComposingKeyEvent, isInteractiveKeyTarget, isTextEntryKeyTarget, matchAction, normalizeKeybindings, PLAYBACK_ACTIONS } from "./utils/keybindings";
 import { toast } from "./stores/useToastStore";
 import { ToastContainer } from "./components/Toast/ToastContainer";
-import { type RecoverySnapshot, loadRecoverySnapshot, saveRecoverySnapshot, clearRecoverySnapshot } from "./utils/recovery";
+import { type RecoverySnapshot, type RecoveryStorageValue, loadRecoverySnapshot, saveRecoverySnapshot, clearRecoverySnapshot, recoveryValueForDiscard, recoveryValueForSession, clearRecoveryStorageValue } from "./utils/recovery";
+import { newRecoveryDiscardId, recordRecoveryDiscard, rollbackRecoveryDiscard } from "./utils/recoveryDiscard";
 import { initSpotifyPlayer } from "./utils/spotifyPlayer";
 import { useUpdaterStore } from "./stores/useUpdaterStore";
 const UpdateModal = lazy(() => import("./components/Update/UpdateModal").then((m) => ({ default: m.UpdateModal })));
@@ -128,7 +129,7 @@ function useGlobalKeys() {
 
 // 저장 경로(lrcPath)가 지정된 파일에 한해, 변경 후 일정 시간 멈추면 자동 저장.
 // 새 문서(lrcPath 없음)는 저장 위치가 없으므로 자동 저장하지 않음.
-function useAutoSave(recoveryPending: boolean, discardingClose: boolean, skipRecoveryOnUnmount: () => boolean) {
+function useAutoSave(recoveryPending: boolean, discardingClose: boolean, skipRecoveryOnUnmount: () => boolean, onSaved: (session: number) => Promise<void>) {
   const recoveryFailed = useRef(false);
   const serializationErrorShown = useRef<string | null>(null);
   const lrcExtensionNoticeShown = useRef(false);
@@ -197,6 +198,7 @@ function useAutoSave(recoveryPending: boolean, discardingClose: boolean, skipRec
         // saved document session, path, and revision still own the clean state.
         if (!ownsDocument() && !(written && ownsSavedDocument())) return;
         if (!written) { reportTransientFailure(); return; }
+        if (ownsSavedDocument()) await onSaved(documentSession);
         serializationErrorShown.current = null;
         if (needsLrcNotice && !lrcExtensionNoticeShown.current) {
           toast.info(useI18nStore.getState().t.toast.lrcInlineEscapeNotice);
@@ -307,6 +309,7 @@ function App() {
   });
   const recoveryRef = useRef(recovery);
   recoveryRef.current = recovery;
+  const recoveryDecisionInProgressRef = useRef(false);
   const restoredRecoverySnapshotRef = useRef<RecoverySnapshot | null>(null);
   const restoredRecoveryDocumentSessionRef = useRef<number | null>(null);
   const clearRestoredRecoverySnapshot = () => {
@@ -319,8 +322,29 @@ function App() {
   };
   const deferredRecoveryDropRef = useRef<{ audio?: string; lyrics?: string } | null>(null);
   const discardCloseRef = useRef(false);
+  const discardInProgressRef = useRef(false);
+  const discardSafetyBackupsRef = useRef<(RecoveryStorageValue & { documentSession: number })[]>([]);
   const [discardingClose, setDiscardingClose] = useState(false);
-  useAutoSave(recovery !== null, discardingClose, () => discardCloseRef.current);
+  const clearSavedRecoveryBackups = async (session: number, clearRestored = false) => {
+    const current = useLrcStore.getState();
+    if (current._documentSession !== session || current.isDirty) return;
+    const restored = clearRestored && restoredRecoveryDocumentSessionRef.current === session ? restoredRecoverySnapshotRef.current : null;
+    const backups = discardSafetyBackupsRef.current.filter((entry) => entry.documentSession === session);
+    try {
+      const original = restored ? recoveryValueForDiscard(restored) : null;
+      const entries = [...(original ? [original] : []), ...backups.map(({ key, value }) => ({ key, value }))];
+      await recordRecoveryDiscard(entries, newRecoveryDiscardId(entries));
+      if (restored && restoredRecoverySnapshotRef.current === restored && !clearRestoredRecoverySnapshot()) {
+        toast.error(useI18nStore.getState().t.recovery.discardFailed);
+      }
+      const cleared = backups.filter(clearRecoveryStorageValue);
+      discardSafetyBackupsRef.current = discardSafetyBackupsRef.current.filter((entry) => !cleared.includes(entry));
+      if (cleared.length !== backups.length) toast.error(useI18nStore.getState().t.recovery.discardFailed);
+    } catch {
+      toast.error(useI18nStore.getState().t.recovery.discardFailed);
+    }
+  };
+  useAutoSave(recovery !== null, discardingClose, () => discardCloseRef.current, clearSavedRecoveryBackups);
   const [showHelp, setShowHelp] = useState(false);
   const [showBatchTool, setShowBatchTool] = useState(false);
   const [showHeaderFileMenu, setShowHeaderFileMenu] = useState(false);
@@ -434,8 +458,8 @@ function App() {
     toast.error(t.toast.settingsSaveFailed);
   }, [settingsPersistenceFailureCount, t.toast.settingsSaveFailed]);
   const closeWindow = useUnsavedCloseGuard(
-    () => useLrcStore.getState().isDirty,
-    () => setShowCloseConfirm(true),
+    () => recoveryDecisionInProgressRef.current || discardInProgressRef.current || useLrcStore.getState().isDirty,
+    () => { if (!recoveryDecisionInProgressRef.current && !discardInProgressRef.current) setShowCloseConfirm(true); },
     () => toast.error(t.toast.runtimeFailed),
   );
   const { isLoggedIn, handleCallback, tryRestoreSession, pausePlayback } = useServiceStore();
@@ -540,10 +564,14 @@ function App() {
 
   // 저장 결과를 토스트로 알림(취소 시 무알림, 실패 시 에러)
   const runSave = (p: Promise<boolean>, isLrcExport = false, onSuccess?: () => void | Promise<void>) => {
+    const saveOwner = useLrcStore.getState()._documentSession;
     const needsExtensionNotice = isLrcExport && needsInlineTimestampEscape(useLrcStore.getState().doc);
-    p.then((written) => {
+    p.then(async (written) => {
       if (!written) return;
-      if (!useLrcStore.getState().isDirty && !clearRestoredRecoverySnapshot()) toast.error(t.recovery.discardFailed);
+      const current = useLrcStore.getState();
+      if (current._documentSession === saveOwner && !current.isDirty) {
+        await clearSavedRecoveryBackups(saveOwner, true);
+      }
       toast.success(t.toast.saved);
       if (needsExtensionNotice && !lrcExtensionNoticeShown.current.shown) {
         toast.info(t.toast.lrcInlineEscapeNotice);
@@ -608,26 +636,86 @@ function App() {
   };
 
   const discardAndClose = async () => {
-    if (!clearRecoverySnapshot()) {
-      toast.error(t.recovery.discardFailed);
-      return;
-    }
-    setShowCloseConfirm(false);
+    if (discardInProgressRef.current) return;
+    discardInProgressRef.current = true;
     discardCloseRef.current = true;
+    const preserveCurrentRecovery = (separateSession = false) => {
+      const state = useLrcStore.getState();
+      const owner = separateSession ? `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}` : undefined;
+      const saved = saveRecoverySnapshot(
+        state.doc, state.lrcPath, state.audioPath, null, null, owner,
+        state._documentSession, state._editRevision, state._lrcFileHash,
+      );
+      if (saved && owner) {
+        try {
+          const backup = recoveryValueForSession(owner);
+          if (!backup) return false;
+          discardSafetyBackupsRef.current.push({ ...backup, documentSession: state._documentSession });
+        } catch { return false; }
+      }
+      return saved;
+    };
     setDiscardingClose(true);
-    if (quitRequestedRef.current) {
-      quitRequestedRef.current = false;
-      if (!await exitApplication()) {
+    let marker: string | null = null;
+    const restoreAfterFailure = async () => {
+      let rollbackFailed = false;
+      try { await rollbackRecoveryDiscard(marker); } catch { rollbackFailed = true; }
+      if (useLrcStore.getState().isDirty && !preserveCurrentRecovery(rollbackFailed)) toast.error(t.toast.recoveryFailed);
+    };
+    try {
+      // Keep the value that was already in this WebView's storage. WebKit may
+      // flush that earlier setItem after the new snapshot and removeItem, so
+      // startup must suppress either exact value if it reappears from disk.
+      const previousCurrentRecovery = recoveryValueForDiscard();
+      // Persist a current copy before recording a durable discard decision.
+      if (!preserveCurrentRecovery()) {
         discardCloseRef.current = false;
+        toast.error(t.toast.recoveryFailed);
+        setDiscardingClose(false);
+        return;
+      }
+      const restored = restoredRecoverySnapshotRef.current;
+      const state = useLrcStore.getState();
+      const owner = state._documentSession;
+      const revision = state._editRevision;
+      const backups = discardSafetyBackupsRef.current.filter((entry) => entry.documentSession === owner);
+      const entries = [restored ? recoveryValueForDiscard(restored) : null, previousCurrentRecovery, recoveryValueForDiscard(), ...backups.map(({ key, value }) => ({ key, value }))]
+        .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+      marker = newRecoveryDiscardId(entries);
+      await recordRecoveryDiscard(entries, marker);
+      const current = useLrcStore.getState();
+      if (current._documentSession !== owner || current._editRevision !== revision || !current.isDirty) {
+        throw new Error("Document changed while recording discard");
+      }
+      if (!clearRestoredRecoverySnapshot() || !clearRecoverySnapshot() || !backups.every(clearRecoveryStorageValue)) {
+        discardCloseRef.current = false;
+        await restoreAfterFailure();
+        toast.error(t.recovery.discardFailed);
+        setDiscardingClose(false);
+        return;
+      }
+      discardSafetyBackupsRef.current = discardSafetyBackupsRef.current.filter((entry) => !backups.includes(entry));
+      setShowCloseConfirm(false);
+      const shouldQuit = quitRequestedRef.current;
+      quitRequestedRef.current = false;
+      const closed = shouldQuit ? await exitApplication() : await closeWindow();
+      if (!closed) {
+        discardCloseRef.current = false;
+        await restoreAfterFailure();
         setDiscardingClose(false);
       }
-    } else if (!await closeWindow()) {
+    } catch {
       discardCloseRef.current = false;
+      await restoreAfterFailure();
       setDiscardingClose(false);
+      toast.error(t.recovery.discardFailed);
+    } finally {
+      discardInProgressRef.current = false;
     }
   };
 
   const requestApplicationQuit = () => {
+    if (recoveryDecisionInProgressRef.current || discardInProgressRef.current) return;
     if (useLrcStore.getState().isDirty) {
       quitRequestedRef.current = true;
       setShowCloseConfirm(true);
@@ -735,6 +823,45 @@ function App() {
     const deferredDrop = deferredRecoveryDropRef.current;
     deferredRecoveryDropRef.current = null;
     if (deferredDrop) handleDrop(deferredDrop);
+  };
+
+  const discardRecoveryCandidate = (candidate: RecoverySnapshot) => {
+    if (recoveryDecisionInProgressRef.current) return;
+    recoveryDecisionInProgressRef.current = true;
+    let marker: string | null = null;
+    const complete = () => {
+      if (!clearRecoverySnapshot(candidate)) throw new Error("Recovery removal failed");
+      finishRecoveryDecision();
+    };
+    const fail = async () => {
+      let rollbackFailed = false;
+      try { await rollbackRecoveryDiscard(marker); } catch { rollbackFailed = true; }
+      if (rollbackFailed) {
+        const owner = `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+        if (!saveRecoverySnapshot(candidate.doc, candidate.lrcPath, candidate.audioPath, candidate.lrcBookmark, candidate.audioBookmark, owner, candidate.documentSession, candidate.editRevision, candidate.lrcFileHash)) {
+          toast.error(useI18nStore.getState().t.toast.recoveryFailed);
+        }
+      }
+      toast.error(useI18nStore.getState().t.recovery.discardFailed);
+    };
+    try {
+      const value = recoveryValueForDiscard(candidate);
+      const entries = value ? [value] : [];
+      marker = newRecoveryDiscardId(entries);
+      if (marker === null) {
+        complete();
+        recoveryDecisionInProgressRef.current = false;
+        return;
+      }
+      void recordRecoveryDiscard(entries, marker).then(complete).catch(fail).finally(() => { recoveryDecisionInProgressRef.current = false; });
+    } catch {
+      if (marker === null) {
+        toast.error(useI18nStore.getState().t.recovery.discardFailed);
+        recoveryDecisionInProgressRef.current = false;
+      } else {
+        void fail().finally(() => { recoveryDecisionInProgressRef.current = false; });
+      }
+    }
   };
 
   // 파일 드래그앤드롭 열기 (Tauri 네이티브 드롭 이벤트 → 파일 경로 제공)
@@ -964,19 +1091,14 @@ function App() {
           okPrimary
           cancelLabel={t.recovery.discard}
           onOk={() => {
+            if (recoveryDecisionInProgressRef.current) return;
             restoredRecoverySnapshotRef.current = recovery;
             useLrcStore.getState().restoreDoc(recovery.doc, recovery.lrcPath, recovery.audioPath, recovery.lrcFileHash);
             restoredRecoveryDocumentSessionRef.current = useLrcStore.getState()._documentSession;
             finishRecoveryDecision();
             // Keep recovery snapshot until restored document is explicitly saved
           }}
-          onCancel={() => {
-            if (!clearRecoverySnapshot(recovery)) {
-              toast.error(t.recovery.discardFailed);
-              return;
-            }
-            finishRecoveryDecision();
-          }}
+          onCancel={() => discardRecoveryCandidate(recovery)}
         />
       )}
       {showCloseConfirm && (

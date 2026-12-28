@@ -18,7 +18,7 @@ if (typeof globalThis.localStorage === "undefined") {
 
 // App.tsx가 마운트 시 건드리는 Tauri API 전부 스텁 — 이 테스트는 드래그앤드롭 충돌
 // 해소 로직(App.tsx 자체)만 검증하므로, 실제 IPC/OS 연동은 필요 없음.
-const { dragDropHandler, dialogOpen, dialogSave, closeRequestedHandler, closeWindow, startDragging, exitApplication, eventListen, appMenuHandlers, appMenuContext, invokeMock } = vi.hoisted(() => ({
+const { dragDropHandler, dialogOpen, dialogSave, closeRequestedHandler, closeWindow, startDragging, exitApplication, eventListen, appMenuHandlers, appMenuContext, invokeMock, tauriMode } = vi.hoisted(() => ({
   dragDropHandler: { current: null as ((e: unknown) => void) | null },
   dialogOpen: vi.fn(),
   dialogSave: vi.fn(),
@@ -30,6 +30,7 @@ const { dragDropHandler, dialogOpen, dialogSave, closeRequestedHandler, closeWin
   appMenuHandlers: { current: null as Record<string, (() => void) | undefined> | null },
   appMenuContext: { current: null as { ytdlpInstalled?: boolean } | null },
   invokeMock: vi.fn((..._args: unknown[]): Promise<unknown> => Promise.resolve(undefined)),
+  tauriMode: { current: false },
 }));
 vi.mock("@tauri-apps/api/webview", () => ({
   getCurrentWebview: () => ({
@@ -40,7 +41,7 @@ vi.mock("@tauri-apps/api/webview", () => ({
   }),
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: (...args: unknown[]) => eventListen(...args) }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock, isTauri: () => tauriMode.current }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: dialogOpen, save: dialogSave }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 vi.mock("@tauri-apps/plugin-process", () => ({ exit: exitApplication }));
@@ -770,7 +771,7 @@ describe("App window chrome", () => {
 });
 
 
-import { saveRecoverySnapshot, loadRecoverySnapshot } from "./utils/recovery";
+import { saveRecoverySnapshot, loadRecoverySnapshot, recoveryValueForDiscard } from "./utils/recovery";
 import { useSettingsPersistenceStore } from "./stores/useSettingsStore";
 
 // These exercise the actual startup effects and persisted bytes, not a mocked recovery hook.
@@ -778,10 +779,19 @@ describe("App — recovery lifecycle", () => {
   beforeEach(() => {
     localStorage.clear();
     resetLrc();
+    tauriMode.current = false;
     useSettingsStore.setState({ autoCheckUpdate: false, autoSave: false, spotifyMode: false, deviceMode: false });
     useToastStore.setState({ toasts: [] });
   });
-  afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    closeWindow.mockReset().mockResolvedValue(undefined);
+    exitApplication.mockReset().mockResolvedValue(undefined);
+    tauriMode.current = false;
+    invokeMock.mockReset().mockResolvedValue(undefined);
+  });
   const snapshot = (withLines = true) => {
     const doc = defaultDocument();
     doc.metadata.title = "Recovered title";
@@ -797,6 +807,96 @@ describe("App — recovery lifecycle", () => {
     render(<App />);
     expect(screen.getByText(useI18nStore.getState().t.recovery.title)).toBeTruthy();
     expect(loadRecoverySnapshot()?.doc).toEqual(doc);
+  });
+  it("records a startup discard before removing the recovery candidate", async () => {
+    const doc = snapshot();
+    const key = loadRecoverySnapshot()!.storageKey!;
+    let finish!: (id: string) => void;
+    const pending = new Promise<string>((resolve) => { finish = resolve; });
+    tauriMode.current = true;
+    invokeMock.mockImplementation((command: unknown) => command === "record_recovery_discard" ? pending : Promise.resolve(undefined));
+    render(<App />);
+    fireEvent.click(screen.getByText(useI18nStore.getState().t.recovery.discard));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("record_recovery_discard", expect.objectContaining({ entries: expect.arrayContaining([expect.objectContaining({ key })]) })));
+    expect(loadRecoverySnapshot()?.doc).toEqual(doc);
+    expect(screen.getByRole("dialog", { name: useI18nStore.getState().t.recovery.title })).toBeTruthy();
+    await waitFor(() => expect(closeRequestedHandler.current).toBeTypeOf("function"));
+    const preventDefault = vi.fn();
+    act(() => closeRequestedHandler.current?.({ preventDefault }));
+    act(() => appMenuHandlers.current?.quit?.());
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
+    expect(preventDefault).toHaveBeenCalledOnce();
+    expect(closeWindow).not.toHaveBeenCalled();
+    expect(exitApplication).not.toHaveBeenCalled();
+    const id = (invokeMock.mock.calls.find(([command]) => command === "record_recovery_discard")![1] as { id: string }).id;
+    await act(async () => finish(id));
+    await waitFor(() => expect(localStorage.getItem(key)).toBeNull());
+    expect(screen.queryByRole("dialog", { name: useI18nStore.getState().t.recovery.title })).toBeNull();
+  });
+  it("marks both the previous and replacement current-session snapshots before close discard", async () => {
+    tauriMode.current = true;
+    const stale = defaultDocument();
+    stale.metadata.title = "Earlier same-window copy";
+    expect(saveRecoverySnapshot(stale, null, null)).toBe(true);
+    const previousCurrent = recoveryValueForDiscard()!;
+    const recovered = defaultDocument();
+    recovered.metadata.title = "Previous-window recovery";
+    recovered.lines = [{ id: "recovered", text: "Original", timestamp: 1 }];
+    expect(saveRecoverySnapshot(recovered, null, null, null, null, "previous-window-instance")).toBe(true);
+    invokeMock.mockImplementation((command: unknown, args?: unknown) => command === "record_recovery_discard"
+      ? Promise.resolve((args as { id: string }).id)
+      : Promise.resolve(undefined));
+
+    render(<App />);
+    fireEvent.click(screen.getByText(useI18nStore.getState().t.recovery.restore));
+    act(() => useLrcStore.getState().updateLine("recovered", { text: "Latest edit" }));
+    await waitFor(() => expect(closeRequestedHandler.current).toBeTypeOf("function"));
+    act(() => closeRequestedHandler.current?.({ preventDefault: vi.fn() }));
+    fireEvent.click(await screen.findByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
+
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("record_recovery_discard", expect.anything()));
+    const entries = (invokeMock.mock.calls.find(([command]) => command === "record_recovery_discard")![1] as {
+      entries: { key: string; value: string }[];
+    }).entries;
+    expect(entries).toContainEqual(previousCurrent);
+    const priorCurrentVersions = entries.filter((entry) => entry.key === previousCurrent.key);
+    expect(priorCurrentVersions).toHaveLength(2);
+    expect(new Set(priorCurrentVersions.map((entry) => entry.value)).size).toBe(2);
+  });
+  it("keeps the startup recovery visible if its discard marker cannot be written", async () => {
+    const doc = snapshot();
+    const key = loadRecoverySnapshot()!.storageKey!;
+    const raw = localStorage.getItem(key);
+    tauriMode.current = true;
+    invokeMock.mockImplementation((command: unknown) => command === "record_recovery_discard" ? Promise.reject(new Error("write failed")) : Promise.resolve(undefined));
+    render(<App />);
+    fireEvent.click(screen.getByText(useI18nStore.getState().t.recovery.discard));
+    expect(await screen.findByText(useI18nStore.getState().t.recovery.discardFailed)).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: useI18nStore.getState().t.recovery.title })).toBeTruthy();
+    expect(localStorage.getItem(key)).toBe(raw);
+    expect(loadRecoverySnapshot()?.doc).toEqual(doc);
+    expect(invokeMock).toHaveBeenCalledWith("remove_recovery_discard", expect.anything());
+  });
+  it("preserves a candidate changed in another window while the startup discard is pending", async () => {
+    const doc = defaultDocument();
+    doc.lines = [{ id: "other", text: "Original", timestamp: 1 }];
+    expect(saveRecoverySnapshot(doc, null, null, null, null, "other-window")).toBe(true);
+    const key = loadRecoverySnapshot()!.storageKey!;
+    let finish!: (id: string) => void;
+    const pending = new Promise<string>((resolve) => { finish = resolve; });
+    tauriMode.current = true;
+    invokeMock.mockImplementation((command: unknown) => command === "record_recovery_discard" ? pending : Promise.resolve(undefined));
+    render(<App />);
+    fireEvent.click(screen.getByText(useI18nStore.getState().t.recovery.discard));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("record_recovery_discard", expect.anything()));
+    const changed = JSON.parse(localStorage.getItem(key)!);
+    changed.doc.lines[0].text = "Changed in another window";
+    const changedRaw = JSON.stringify(changed);
+    localStorage.setItem(key, changedRaw);
+    const id = (invokeMock.mock.calls.find(([command]) => command === "record_recovery_discard")![1] as { id: string }).id;
+    await act(async () => finish(id));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: useI18nStore.getState().t.recovery.title })).toBeNull());
+    expect(localStorage.getItem(key)).toBe(changedRaw);
   });
   it("offers metadata-only recovery", () => {
     const doc = snapshot(false);
@@ -842,6 +942,478 @@ describe("App — recovery lifecycle", () => {
     expect(useLrcStore.getState().isDirty).toBe(true);
     expect(screen.queryByRole("dialog", { name: useI18nStore.getState().t.recovery.title })).toBeNull();
     expect(loadRecoverySnapshot()?.doc.metadata.title).toBe(doc.metadata.title);
+  });
+  it("records a restored snapshot before removing it after an explicit save", async () => {
+    const doc = defaultDocument();
+    doc.lines = [{ id: "draft", text: "Saved", timestamp: 1 }];
+    expect(saveRecoverySnapshot(doc, "/tmp/recovery.lrc", null, null, null, "previous-save")).toBe(true);
+    const oldKey = loadRecoverySnapshot()!.storageKey!;
+    let finish!: (id: string) => void;
+    const pending = new Promise<string>((resolve) => { finish = resolve; });
+    tauriMode.current = true;
+    invokeMock.mockImplementation((command: unknown) => command === "record_recovery_discard" ? pending : Promise.resolve(undefined));
+    const originalSave = useLrcStore.getState().saveLrc;
+    try {
+      render(<App />);
+      fireEvent.click(screen.getByText(useI18nStore.getState().t.recovery.restore));
+      useLrcStore.setState({ saveLrc: async () => { useLrcStore.setState({ isDirty: false }); return true; } });
+      clickHeaderAction(useI18nStore.getState().t.save);
+      await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("record_recovery_discard", expect.objectContaining({ entries: expect.arrayContaining([expect.objectContaining({ key: oldKey })]) })));
+      expect(localStorage.getItem(oldKey)).not.toBeNull();
+      const markerId = (invokeMock.mock.calls.find(([command]) => command === "record_recovery_discard")![1] as { id: string }).id;
+      await act(async () => finish(markerId));
+      await waitFor(() => expect(localStorage.getItem(oldKey)).toBeNull());
+    } finally {
+      useLrcStore.setState({ saveLrc: originalSave });
+    }
+  });
+  it("removes the restored and current snapshots when discarding a recovered document", async () => {
+    const other = defaultDocument();
+    other.lines = [{ id: "other", text: "Other window", timestamp: 1 }];
+    expect(saveRecoverySnapshot(other, null, null, null, null, "other-window")).toBe(true);
+    const otherKey = "lyrical-sync-recovery:other-window";
+    const otherSnapshot = JSON.parse(localStorage.getItem(otherKey)!);
+    otherSnapshot.savedAt = 1;
+    localStorage.setItem(otherKey, JSON.stringify(otherSnapshot));
+    const doc = defaultDocument();
+    doc.lines = [{ id: "recovered", text: "Recovered draft", timestamp: 1 }];
+    expect(saveRecoverySnapshot(doc, null, null, null, null, "previous-app-instance")).toBe(true);
+    const previousKey = loadRecoverySnapshot()!.storageKey!;
+    closeWindow.mockReset().mockResolvedValue(undefined);
+    closeRequestedHandler.current = null;
+    render(<App />);
+    fireEvent.click(screen.getByText(useI18nStore.getState().t.recovery.restore));
+    act(() => useLrcStore.getState().updateLine(useLrcStore.getState().doc.lines[0].id, { text: "Latest edit" }));
+    fireEvent(window, new Event("pagehide"));
+    const currentKey = loadRecoverySnapshot()!.storageKey!;
+    expect(currentKey).not.toBe(previousKey);
+    await waitFor(() => expect(closeRequestedHandler.current).toBeTypeOf("function"));
+    act(() => closeRequestedHandler.current?.({ preventDefault: vi.fn() }));
+    fireEvent.click(await screen.findByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
+    await waitFor(() => expect(closeWindow).toHaveBeenCalledOnce());
+    expect(localStorage.getItem(previousKey)).toBeNull();
+    expect(localStorage.getItem(currentKey)).toBeNull();
+    expect(JSON.parse(localStorage.getItem(otherKey)!).doc.lines[0].text).toBe("Other window");
+  });
+  it("waits for the durable discard journal before deleting recovery data or closing", async () => {
+    const doc = defaultDocument();
+    doc.lines = [{ id: "draft", text: "Unsaved", timestamp: 1 }];
+    expect(saveRecoverySnapshot(doc, null, null, null, null, "previous-app-instance")).toBe(true);
+    const oldKey = loadRecoverySnapshot()!.storageKey!;
+    let complete!: (value: string) => void;
+    const pending = new Promise<string>((resolve) => { complete = resolve; });
+    tauriMode.current = true;
+    invokeMock.mockImplementation((command: unknown) => command === "record_recovery_discard" ? pending : Promise.resolve(undefined));
+    closeWindow.mockReset().mockResolvedValue(undefined);
+    render(<App />);
+    fireEvent.click(screen.getByText(useI18nStore.getState().t.recovery.restore));
+    await waitFor(() => expect(closeRequestedHandler.current).toBeTypeOf("function"));
+    act(() => closeRequestedHandler.current?.({ preventDefault: vi.fn() }));
+    fireEvent.click(await screen.findByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("record_recovery_discard", expect.objectContaining({ entries: expect.arrayContaining([expect.objectContaining({ key: oldKey })]) })));
+    expect(localStorage.getItem(oldKey)).not.toBeNull();
+    expect(closeWindow).not.toHaveBeenCalled();
+    const journalCall = invokeMock.mock.calls.find(([command]) => command === "record_recovery_discard");
+    const journalId = (journalCall?.[1] as { id: string }).id;
+    await act(async () => complete(journalId));
+    await waitFor(() => expect(closeWindow).toHaveBeenCalledOnce());
+    expect(localStorage.getItem(oldKey)).toBeNull();
+  });
+  it("keeps newer edits when the document changes while the discard marker is being written", async () => {
+    const doc = defaultDocument();
+    doc.lines = [{ id: "draft", text: "Original", timestamp: 1 }];
+    expect(saveRecoverySnapshot(doc, null, null, null, null, "previous-app-instance")).toBe(true);
+    let finish!: (id: string) => void;
+    const pending = new Promise<string>((resolve) => { finish = resolve; });
+    tauriMode.current = true;
+    invokeMock.mockImplementation((command: unknown) => command === "record_recovery_discard" ? pending : Promise.resolve(undefined));
+    closeWindow.mockReset().mockResolvedValue(undefined);
+    render(<App />);
+    fireEvent.click(screen.getByText(useI18nStore.getState().t.recovery.restore));
+    await waitFor(() => expect(closeRequestedHandler.current).toBeTypeOf("function"));
+    act(() => closeRequestedHandler.current?.({ preventDefault: vi.fn() }));
+    fireEvent.click(await screen.findByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("record_recovery_discard", expect.anything()));
+    const call = invokeMock.mock.calls.find(([command]) => command === "record_recovery_discard")!;
+    const markerId = (call[1] as { id: string }).id;
+    act(() => useLrcStore.getState().updateLine(useLrcStore.getState().doc.lines[0].id, { text: "Newer edit" }));
+    await act(async () => finish(markerId));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("remove_recovery_discard", { id: markerId }));
+    expect(closeWindow).not.toHaveBeenCalled();
+    expect(useLrcStore.getState().doc.lines[0].text).toBe("Newer edit");
+    expect(loadRecoverySnapshot()?.doc.lines[0].text).toBe("Newer edit");
+  });
+  it("does not close a replacement document while an older discard marker is pending", async () => {
+    const doc = defaultDocument();
+    doc.lines = [{ id: "draft", text: "Original", timestamp: 1 }];
+    expect(saveRecoverySnapshot(doc, null, null, null, null, "previous-app-instance")).toBe(true);
+    let finish!: (id: string) => void;
+    const pending = new Promise<string>((resolve) => { finish = resolve; });
+    tauriMode.current = true;
+    invokeMock.mockImplementation((command: unknown) => command === "record_recovery_discard" ? pending : Promise.resolve(undefined));
+    closeWindow.mockReset().mockResolvedValue(undefined);
+    render(<App />);
+    fireEvent.click(screen.getByText(useI18nStore.getState().t.recovery.restore));
+    await waitFor(() => expect(closeRequestedHandler.current).toBeTypeOf("function"));
+    act(() => closeRequestedHandler.current?.({ preventDefault: vi.fn() }));
+    fireEvent.click(await screen.findByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("record_recovery_discard", expect.anything()));
+    const markerId = (invokeMock.mock.calls.find(([command]) => command === "record_recovery_discard")![1] as { id: string }).id;
+    act(() => {
+      useLrcStore.getState().newLrc();
+      useLrcStore.getState().addLine();
+      useLrcStore.getState().updateLine(useLrcStore.getState().doc.lines[0].id, { text: "Replacement" });
+    });
+    await act(async () => finish(markerId));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("remove_recovery_discard", { id: markerId }));
+    expect(closeWindow).not.toHaveBeenCalled();
+    expect(useLrcStore.getState().doc.lines[0].text).toBe("Replacement");
+    expect(loadRecoverySnapshot()?.doc.lines[0].text).toBe("Replacement");
+  });
+  it("keeps a recovered document open when writing the durable discard journal fails", async () => {
+    const doc = defaultDocument();
+    doc.lines = [{ id: "draft", text: "Keep this", timestamp: 1 }];
+    expect(saveRecoverySnapshot(doc, null, null, null, null, "previous-app-instance")).toBe(true);
+    const oldKey = loadRecoverySnapshot()!.storageKey!;
+    tauriMode.current = true;
+    invokeMock.mockImplementation((command: unknown) => command === "record_recovery_discard" ? Promise.reject(new Error("disk unavailable")) : Promise.resolve(undefined));
+    closeWindow.mockReset().mockResolvedValue(undefined);
+    render(<App />);
+    fireEvent.click(screen.getByText(useI18nStore.getState().t.recovery.restore));
+    await waitFor(() => expect(closeRequestedHandler.current).toBeTypeOf("function"));
+    act(() => closeRequestedHandler.current?.({ preventDefault: vi.fn() }));
+    fireEvent.click(await screen.findByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
+    expect(await screen.findByText(useI18nStore.getState().t.recovery.discardFailed)).toBeTruthy();
+    expect(localStorage.getItem(oldKey)).not.toBeNull();
+    expect(useLrcStore.getState().doc.lines[0].text).toBe("Keep this");
+    expect(closeWindow).not.toHaveBeenCalled();
+  });
+  it("rolls back a durable discard decision if the native window cannot close", async () => {
+    const doc = defaultDocument();
+    doc.lines = [{ id: "draft", text: "Keep this", timestamp: 1 }];
+    expect(saveRecoverySnapshot(doc, null, null, null, null, "previous-app-instance")).toBe(true);
+    tauriMode.current = true;
+    invokeMock.mockImplementation((command: unknown, args: unknown) => {
+      if (command === "record_recovery_discard") return Promise.resolve((args as { id: string }).id);
+      return Promise.resolve(undefined);
+    });
+    closeWindow.mockReset().mockRejectedValueOnce(new Error("close failed"));
+    render(<App />);
+    fireEvent.click(screen.getByText(useI18nStore.getState().t.recovery.restore));
+    await waitFor(() => expect(closeRequestedHandler.current).toBeTypeOf("function"));
+    act(() => closeRequestedHandler.current?.({ preventDefault: vi.fn() }));
+    fireEvent.click(await screen.findByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
+    expect(await screen.findByText(useI18nStore.getState().t.toast.runtimeFailed)).toBeTruthy();
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("remove_recovery_discard", expect.objectContaining({ id: expect.any(String) })));
+    await waitFor(() => expect(loadRecoverySnapshot()?.doc.lines[0].text).toBe("Keep this"));
+    expect(useLrcStore.getState().isDirty).toBe(true);
+  });
+  it("keeps an unmarked backup if rollback fails and includes it in the next discard", async () => {
+    const doc = defaultDocument();
+    doc.lines = [{ id: "draft", text: "Keep this", timestamp: 1 }];
+    expect(saveRecoverySnapshot(doc, null, null, null, null, "previous-app-instance")).toBe(true);
+    tauriMode.current = true;
+    let rollbackAttempts = 0;
+    invokeMock.mockImplementation((command: unknown, args: unknown) => {
+      if (command === "record_recovery_discard") return Promise.resolve((args as { id: string }).id);
+      if (command === "remove_recovery_discard" && rollbackAttempts++ === 0) return Promise.reject(new Error("rollback failed"));
+      return Promise.resolve(undefined);
+    });
+    closeWindow.mockReset().mockRejectedValueOnce(new Error("close failed")).mockResolvedValueOnce(undefined);
+    render(<App />);
+    fireEvent.click(screen.getByText(useI18nStore.getState().t.recovery.restore));
+    await waitFor(() => expect(closeRequestedHandler.current).toBeTypeOf("function"));
+    act(() => closeRequestedHandler.current?.({ preventDefault: vi.fn() }));
+    fireEvent.click(await screen.findByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
+    await waitFor(() => expect(rollbackAttempts).toBe(1));
+    const firstCall = invokeMock.mock.calls.find(([command]) => command === "record_recovery_discard")!;
+    const firstEntries = (firstCall[1] as { entries: { key: string }[] }).entries;
+    const unmarked = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
+      .find((key) => key?.startsWith("lyrical-sync-recovery:") && !firstEntries.some((entry) => entry.key === key));
+    expect(unmarked).toBeTruthy();
+    act(() => closeRequestedHandler.current?.({ preventDefault: vi.fn() }));
+    fireEvent.click(await screen.findByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
+    await waitFor(() => expect(closeWindow).toHaveBeenCalledTimes(2));
+    const journalCalls = invokeMock.mock.calls.filter(([command]) => command === "record_recovery_discard");
+    expect((journalCalls[1][1] as { entries: { key: string }[] }).entries.some((entry) => entry.key === unmarked)).toBe(true);
+    expect(localStorage.getItem(unmarked!)).toBeNull();
+  });
+  it("preserves a previous document's safety copy when discarding a replacement document", async () => {
+    const doc = defaultDocument();
+    doc.lines = [{ id: "draft", text: "First document", timestamp: 1 }];
+    expect(saveRecoverySnapshot(doc, null, null, null, null, "previous-app-instance")).toBe(true);
+    tauriMode.current = true;
+    invokeMock.mockImplementation((command: unknown, args: unknown) => {
+      if (command === "record_recovery_discard") return Promise.resolve((args as { id: string }).id);
+      if (command === "remove_recovery_discard") return Promise.reject(new Error("rollback failed"));
+      return Promise.resolve(undefined);
+    });
+    closeWindow.mockReset().mockRejectedValueOnce(new Error("close failed")).mockResolvedValueOnce(undefined);
+    render(<App />);
+    fireEvent.click(screen.getByText(useI18nStore.getState().t.recovery.restore));
+    await waitFor(() => expect(closeRequestedHandler.current).toBeTypeOf("function"));
+    act(() => closeRequestedHandler.current?.({ preventDefault: vi.fn() }));
+    fireEvent.click(await screen.findByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("remove_recovery_discard", expect.anything()));
+    const firstEntries = (invokeMock.mock.calls.find(([cmd]) => cmd === "record_recovery_discard")![1] as { entries: { key: string }[] }).entries;
+    const safetyKey = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
+      .find((key) => key?.startsWith("lyrical-sync-recovery:") && !firstEntries.some((entry) => entry.key === key));
+    expect(safetyKey).toBeTruthy();
+    const safetyValue = localStorage.getItem(safetyKey!);
+    act(() => {
+      useLrcStore.getState().newLrc();
+      useLrcStore.getState().addLine();
+      useLrcStore.getState().updateLine(useLrcStore.getState().doc.lines[0].id, { text: "Replacement" });
+    });
+    act(() => closeRequestedHandler.current?.({ preventDefault: vi.fn() }));
+    fireEvent.click(await screen.findByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
+    await waitFor(() => expect(closeWindow).toHaveBeenCalledTimes(2));
+    const calls = invokeMock.mock.calls.filter(([cmd]) => cmd === "record_recovery_discard");
+    expect((calls[1][1] as { entries: { key: string }[] }).entries.some((entry) => entry.key === safetyKey)).toBe(false);
+    expect(localStorage.getItem(safetyKey!)).toBe(safetyValue);
+  });
+  it.each(["manual", "automatic"] as const)("clears the failed-discard safety copy after a %s save of the same document", async (mode) => {
+    const doc = defaultDocument();
+    doc.lines = [{ id: "draft", text: "Saved draft", timestamp: 1 }];
+    const other = defaultDocument();
+    other.lines = [{ id: "other", text: "Another window", timestamp: 2 }];
+    expect(saveRecoverySnapshot(other, null, null, null, null, "other-window")).toBe(true);
+    expect(saveRecoverySnapshot(doc, "/tmp/recovery.lrc", null, null, null, "previous-app-instance")).toBe(true);
+    const otherKey = "lyrical-sync-recovery:other-window";
+    const otherValue = localStorage.getItem(otherKey);
+    tauriMode.current = true;
+    invokeMock.mockImplementation((command: unknown, args: unknown) => {
+      if (command === "record_recovery_discard") return Promise.resolve((args as { id: string }).id);
+      if (command === "remove_recovery_discard") return Promise.reject(new Error("rollback failed"));
+      return Promise.resolve(undefined);
+    });
+    closeWindow.mockReset().mockRejectedValueOnce(new Error("close failed"));
+    const originalSave = useLrcStore.getState().saveLrc;
+    try {
+      render(<App />);
+      fireEvent.click(screen.getByText(useI18nStore.getState().t.recovery.restore));
+      await waitFor(() => expect(closeRequestedHandler.current).toBeTypeOf("function"));
+      act(() => closeRequestedHandler.current?.({ preventDefault: vi.fn() }));
+      fireEvent.click(await screen.findByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
+      await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("remove_recovery_discard", expect.anything()));
+      await waitFor(() => expect(useLrcStore.getState().isDirty).toBe(true));
+      const marked = (invokeMock.mock.calls.find(([cmd]) => cmd === "record_recovery_discard")![1] as { entries: { key: string }[] }).entries;
+      const safetyKey = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
+        .find((key) => key?.startsWith("lyrical-sync-recovery:") && key !== otherKey && !marked.some((entry) => entry.key === key));
+      expect(safetyKey).toBeTruthy();
+      useLrcStore.setState({ saveLrc: async () => { useLrcStore.setState({ isDirty: false }); return true; } });
+      if (mode === "manual") clickHeaderAction(useI18nStore.getState().t.save);
+      else act(() => useSettingsStore.setState({ autoSave: true }));
+      await waitFor(() => expect(localStorage.getItem(safetyKey!)).toBeNull(), { timeout: 4000 });
+      expect(localStorage.getItem(otherKey)).toBe(otherValue);
+    } finally {
+      useLrcStore.setState({ saveLrc: originalSave });
+    }
+  });
+  it("retains the safety copy and reports an error if its saved-document marker fails", async () => {
+    const doc = defaultDocument();
+    doc.lines = [{ id: "draft", text: "Saved draft", timestamp: 1 }];
+    expect(saveRecoverySnapshot(doc, "/tmp/recovery.lrc", null, null, null, "previous-app-instance")).toBe(true);
+    tauriMode.current = true;
+    let records = 0;
+    invokeMock.mockImplementation((command: unknown, args: unknown) => {
+      if (command === "record_recovery_discard") {
+        records++;
+        return records === 1 ? Promise.resolve((args as { id: string }).id) : Promise.reject(new Error("marker write failed"));
+      }
+      if (command === "remove_recovery_discard") return Promise.reject(new Error("rollback failed"));
+      return Promise.resolve(undefined);
+    });
+    closeWindow.mockReset().mockRejectedValueOnce(new Error("close failed"));
+    const originalSave = useLrcStore.getState().saveLrc;
+    try {
+      render(<App />);
+      fireEvent.click(screen.getByText(useI18nStore.getState().t.recovery.restore));
+      await waitFor(() => expect(closeRequestedHandler.current).toBeTypeOf("function"));
+      act(() => closeRequestedHandler.current?.({ preventDefault: vi.fn() }));
+      fireEvent.click(await screen.findByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
+      await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("remove_recovery_discard", expect.anything()));
+      const marked = (invokeMock.mock.calls.find(([cmd]) => cmd === "record_recovery_discard")![1] as { entries: { key: string }[] }).entries;
+      const safetyKey = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
+        .find((key) => key?.startsWith("lyrical-sync-recovery:") && !marked.some((entry) => entry.key === key));
+      expect(safetyKey).toBeTruthy();
+      const savedBackup = localStorage.getItem(safetyKey!);
+      useLrcStore.setState({ saveLrc: async () => { useLrcStore.setState({ isDirty: false }); return true; } });
+      clickHeaderAction(useI18nStore.getState().t.save);
+      await waitFor(() => expect(records).toBe(2));
+      expect(localStorage.getItem(safetyKey!)).toBe(savedBackup);
+      expect(useToastStore.getState().toasts.some((item) => item.message === useI18nStore.getState().t.recovery.discardFailed)).toBe(true);
+    } finally {
+      useLrcStore.setState({ saveLrc: originalSave });
+    }
+  });
+  it("preserves a restored snapshot changed by another window before discard", async () => {
+    const doc = defaultDocument();
+    doc.lines = [{ id: "recovered", text: "Original", timestamp: 1 }];
+    expect(saveRecoverySnapshot(doc, null, null, null, null, "previous-app-instance")).toBe(true);
+    const previousKey = loadRecoverySnapshot()!.storageKey!;
+    closeWindow.mockReset().mockResolvedValue(undefined);
+    closeRequestedHandler.current = null;
+    render(<App />);
+    fireEvent.click(screen.getByText(useI18nStore.getState().t.recovery.restore));
+    const changed = JSON.parse(localStorage.getItem(previousKey)!);
+    changed.doc.lines[0].text = "Another window's update";
+    localStorage.setItem(previousKey, JSON.stringify(changed));
+    await waitFor(() => expect(closeRequestedHandler.current).toBeTypeOf("function"));
+    act(() => closeRequestedHandler.current?.({ preventDefault: vi.fn() }));
+    fireEvent.click(await screen.findByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
+    await waitFor(() => expect(closeWindow).toHaveBeenCalledOnce());
+    expect(JSON.parse(localStorage.getItem(previousKey)!).doc.lines[0].text).toBe("Another window's update");
+  });
+  it("removes a restored legacy-key snapshot on explicit discard", async () => {
+    const doc = defaultDocument();
+    doc.lines = [{ id: "legacy", text: "Legacy draft", timestamp: 1 }];
+    localStorage.setItem("lyrical-sync-recovery", JSON.stringify({ doc, lrcPath: null, audioPath: null, savedAt: Date.now() }));
+    closeWindow.mockReset().mockResolvedValue(undefined);
+    closeRequestedHandler.current = null;
+    render(<App />);
+    fireEvent.click(screen.getByText(useI18nStore.getState().t.recovery.restore));
+    await waitFor(() => expect(closeRequestedHandler.current).toBeTypeOf("function"));
+    act(() => closeRequestedHandler.current?.({ preventDefault: vi.fn() }));
+    fireEvent.click(await screen.findByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
+    await waitFor(() => expect(closeWindow).toHaveBeenCalledOnce());
+    expect(localStorage.getItem("lyrical-sync-recovery")).toBeNull();
+    expect(loadRecoverySnapshot()).toBeNull();
+  });
+  it("keeps the latest recovered edits if removing the previous snapshot fails", async () => {
+    const { storage, restore } = installMemoryLocalStorage();
+    const doc = defaultDocument();
+    doc.lines = [{ id: "recovered", text: "Original", timestamp: 1 }];
+    expect(saveRecoverySnapshot(doc, null, null, null, null, "previous-app-instance")).toBe(true);
+    const previousKey = loadRecoverySnapshot()!.storageKey!;
+    const removeItem = storage.removeItem.bind(storage);
+    const removeSpy = vi.spyOn(storage, "removeItem").mockImplementation((key) => {
+      if (key === previousKey) throw new Error("storage unavailable");
+      removeItem(key);
+    });
+    closeWindow.mockReset().mockResolvedValue(undefined);
+    closeRequestedHandler.current = null;
+    try {
+      render(<App />);
+      fireEvent.click(screen.getByText(useI18nStore.getState().t.recovery.restore));
+      act(() => useLrcStore.getState().updateLine(useLrcStore.getState().doc.lines[0].id, { text: "Latest edit" }));
+      await waitFor(() => expect(closeRequestedHandler.current).toBeTypeOf("function"));
+      act(() => closeRequestedHandler.current?.({ preventDefault: vi.fn() }));
+      fireEvent.click(await screen.findByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
+      expect(closeWindow).not.toHaveBeenCalled();
+      expect(screen.getByRole("dialog", { name: useI18nStore.getState().t.closeUnsavedTitle })).toBeTruthy();
+      expect(loadRecoverySnapshot()?.doc.lines[0].text).toBe("Latest edit");
+      expect(JSON.parse(storage.getItem(previousKey)!).doc.lines[0].text).toBe("Original");
+      removeSpy.mockRestore();
+      fireEvent.click(screen.getByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
+      await waitFor(() => expect(closeWindow).toHaveBeenCalledOnce());
+      expect(loadRecoverySnapshot()).toBeNull();
+    } finally { cleanup(); restore(); }
+  });
+  it("keeps the original recovered snapshot if a current backup cannot be written", async () => {
+    const { storage, restore } = installMemoryLocalStorage();
+    const doc = defaultDocument();
+    doc.lines = [{ id: "recovered", text: "Original", timestamp: 1 }];
+    expect(saveRecoverySnapshot(doc, null, null, null, null, "previous-app-instance")).toBe(true);
+    const previousKey = loadRecoverySnapshot()!.storageKey!;
+    const setItem = storage.setItem.bind(storage);
+    closeWindow.mockReset().mockResolvedValue(undefined);
+    closeRequestedHandler.current = null;
+    try {
+      render(<App />);
+      fireEvent.click(screen.getByText(useI18nStore.getState().t.recovery.restore));
+      act(() => useLrcStore.getState().updateLine(useLrcStore.getState().doc.lines[0].id, { text: "Latest edit" }));
+      vi.spyOn(storage, "setItem").mockImplementation((key, value) => {
+        if (key.startsWith("lyrical-sync-recovery:") && key !== previousKey) throw new Error("storage unavailable");
+        setItem(key, value);
+      });
+      await waitFor(() => expect(closeRequestedHandler.current).toBeTypeOf("function"));
+      act(() => closeRequestedHandler.current?.({ preventDefault: vi.fn() }));
+      fireEvent.click(await screen.findByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
+      expect(closeWindow).not.toHaveBeenCalled();
+      expect(screen.getByRole("dialog", { name: useI18nStore.getState().t.closeUnsavedTitle })).toBeTruthy();
+      expect(screen.getByText(useI18nStore.getState().t.toast.recoveryFailed)).toBeTruthy();
+      expect(JSON.parse(storage.getItem(previousKey)!).doc.lines[0].text).toBe("Original");
+      expect(useLrcStore.getState().doc.lines[0].text).toBe("Latest edit");
+    } finally { cleanup(); restore(); }
+  });
+  it("keeps the current backup and permits retry when its removal fails", async () => {
+    const { storage, restore } = installMemoryLocalStorage();
+    const doc = defaultDocument();
+    doc.lines = [{ id: "recovered", text: "Original", timestamp: 1 }];
+    expect(saveRecoverySnapshot(doc, null, null, null, null, "previous-app-instance")).toBe(true);
+    const previousKey = loadRecoverySnapshot()!.storageKey!;
+    const removeItem = storage.removeItem.bind(storage);
+    closeWindow.mockReset().mockResolvedValue(undefined);
+    closeRequestedHandler.current = null;
+    try {
+      render(<App />);
+      fireEvent.click(screen.getByText(useI18nStore.getState().t.recovery.restore));
+      act(() => useLrcStore.getState().updateLine(useLrcStore.getState().doc.lines[0].id, { text: "Latest edit" }));
+      const removeSpy = vi.spyOn(storage, "removeItem").mockImplementation((key) => {
+        if (key.startsWith("lyrical-sync-recovery:") && key !== previousKey) throw new Error("storage unavailable");
+        removeItem(key);
+      });
+      await waitFor(() => expect(closeRequestedHandler.current).toBeTypeOf("function"));
+      act(() => closeRequestedHandler.current?.({ preventDefault: vi.fn() }));
+      fireEvent.click(await screen.findByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
+      expect(closeWindow).not.toHaveBeenCalled();
+      await waitFor(() => expect(storage.getItem(previousKey)).toBeNull());
+      expect(loadRecoverySnapshot()?.doc.lines[0].text).toBe("Latest edit");
+      removeSpy.mockRestore();
+      fireEvent.click(screen.getByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
+      await waitFor(() => expect(closeWindow).toHaveBeenCalledOnce());
+      expect(loadRecoverySnapshot()).toBeNull();
+    } finally { cleanup(); restore(); }
+  });
+  it("restores a recovery copy when closing a discarded recovered document fails", async () => {
+    const doc = defaultDocument();
+    doc.lines = [{ id: "recovered", text: "Original", timestamp: 1 }];
+    expect(saveRecoverySnapshot(doc, null, null, null, null, "previous-app-instance")).toBe(true);
+    closeWindow.mockReset().mockRejectedValueOnce(new Error("close failed"));
+    closeRequestedHandler.current = null;
+    render(<App />);
+    fireEvent.click(screen.getByText(useI18nStore.getState().t.recovery.restore));
+    act(() => useLrcStore.getState().updateLine(useLrcStore.getState().doc.lines[0].id, { text: "Latest edit" }));
+    await waitFor(() => expect(closeRequestedHandler.current).toBeTypeOf("function"));
+    act(() => closeRequestedHandler.current?.({ preventDefault: vi.fn() }));
+    fireEvent.click(await screen.findByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
+    await waitFor(() => expect(screen.getByText(useI18nStore.getState().t.toast.runtimeFailed)).toBeTruthy());
+    expect(useLrcStore.getState().isDirty).toBe(true);
+    expect(loadRecoverySnapshot()?.doc.lines[0].text).toBe("Latest edit");
+    await waitFor(() => expect(closeRequestedHandler.current).toBeTypeOf("function"));
+    act(() => closeRequestedHandler.current?.({ preventDefault: vi.fn() }));
+    fireEvent.click(await screen.findByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
+    await waitFor(() => expect(closeWindow).toHaveBeenCalledTimes(2));
+    expect(loadRecoverySnapshot()).toBeNull();
+  });
+  it("clears the restored snapshot when discarding before application quit", async () => {
+    const doc = defaultDocument();
+    doc.lines = [{ id: "recovered", text: "Original", timestamp: 1 }];
+    expect(saveRecoverySnapshot(doc, null, null, null, null, "previous-app-instance")).toBe(true);
+    const previousKey = loadRecoverySnapshot()!.storageKey!;
+    exitApplication.mockReset().mockResolvedValue(undefined);
+    render(<App />);
+    fireEvent.click(screen.getByText(useI18nStore.getState().t.recovery.restore));
+    act(() => appMenuHandlers.current?.quit?.());
+    fireEvent.click(await screen.findByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
+    await waitFor(() => expect(exitApplication).toHaveBeenCalledOnce());
+    expect(localStorage.getItem(previousKey)).toBeNull();
+    expect(loadRecoverySnapshot()).toBeNull();
+  });
+  it("restores the latest recovery copy when application quit fails", async () => {
+    const doc = defaultDocument();
+    doc.lines = [{ id: "recovered", text: "Original", timestamp: 1 }];
+    expect(saveRecoverySnapshot(doc, null, null, null, null, "previous-app-instance")).toBe(true);
+    exitApplication.mockReset().mockRejectedValueOnce(new Error("quit failed"));
+    render(<App />);
+    fireEvent.click(screen.getByText(useI18nStore.getState().t.recovery.restore));
+    act(() => useLrcStore.getState().updateLine(useLrcStore.getState().doc.lines[0].id, { text: "Latest edit" }));
+    act(() => appMenuHandlers.current?.quit?.());
+    fireEvent.click(await screen.findByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
+    await waitFor(() => expect(screen.getByText(useI18nStore.getState().t.toast.runtimeFailed)).toBeTruthy());
+    expect(useLrcStore.getState().isDirty).toBe(true);
+    expect(loadRecoverySnapshot()?.doc.lines[0].text).toBe("Latest edit");
   });
   it("restores the first lyric as active with the recovered document", () => {
     snapshot();
@@ -1085,7 +1657,7 @@ describe("App — recovery lifecycle", () => {
     app.unmount();
     expect(loadRecoverySnapshot()).toBeNull();
   });
-  it("keeps a dirty document open when its recovery snapshot cannot be removed", () => {
+  it("keeps a dirty document open when its recovery snapshot cannot be removed", async () => {
     const { storage, restore } = installMemoryLocalStorage();
     closeWindow.mockClear();
     closeRequestedHandler.current = null;
@@ -1105,7 +1677,7 @@ describe("App — recovery lifecycle", () => {
     fireEvent.click(screen.getByRole("button", { name: useI18nStore.getState().t.closeWithoutSaving }));
 
     expect(screen.getByRole("dialog", { name: useI18nStore.getState().t.closeUnsavedTitle })).toBeTruthy();
-    expect(screen.getAllByText(useI18nStore.getState().t.recovery.discardFailed).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(useI18nStore.getState().t.recovery.discardFailed)).length).toBeGreaterThan(0);
     expect(closeWindow).not.toHaveBeenCalled();
     expect(useLrcStore.getState().isDirty).toBe(true);
     expect(loadRecoverySnapshot()?.doc.lines[0].text).toBe("Protected draft");
