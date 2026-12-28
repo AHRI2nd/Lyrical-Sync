@@ -529,8 +529,8 @@ class AlignmentExecutionTests(unittest.TestCase):
 from types import SimpleNamespace
 class InferenceSession:
     def __init__(self, path): self.path = path
-    def get_inputs(self): return [SimpleNamespace(name="input")]
-    def get_outputs(self): return [SimpleNamespace(name="output")]
+    def get_inputs(self): return [SimpleNamespace(name="input_values")]
+    def get_outputs(self): return [SimpleNamespace(name="logits")]
 ''', encoding="utf-8")
             # No heavy numpy or ONNX runtime is necessary for this smoke test.
             if native_audio:
@@ -603,6 +603,7 @@ def postprocess_results(text, spans, stride, scores):
     def test_normal_input_produces_ordered_alignment_with_emissions(self):
         result = self.run_alignment()
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("예상치 못한 모델 입력 이름", result.stderr)
         output = json.loads(result.stdout)
         self.assertEqual([line["index"] for line in output["lines"]], [3])
         self.assertEqual([output["lines"][0]["start"], output["lines"][0]["end"]], [0.2, 1.8])

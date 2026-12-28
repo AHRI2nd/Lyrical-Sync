@@ -400,7 +400,8 @@ def main():
         outputs = session.get_outputs()
         if not inputs or not outputs:
             raise ValueError("Model has no valid inputs/outputs")
-        expected_input = "input"
+        # The pinned ctc-forced-aligner ONNX graph exposes input_values.
+        expected_input = "input_values"
         if inputs[0].name != expected_input:
             progress("warning", f"예상치 못한 모델 입력 이름: {inputs[0].name} (기대: {expected_input})")
     except Exception as e:
