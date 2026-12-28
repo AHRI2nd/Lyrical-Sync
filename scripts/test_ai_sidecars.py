@@ -162,6 +162,51 @@ class VocalActivityTests(unittest.TestCase):
             self.assertTrue(align.detect_vocal_segments(pulse))
 
 
+class AudioBufferTraceTests(unittest.TestCase):
+    def test_buffer_trace_is_disabled_without_explicit_environment_flag(self):
+        output = io.StringIO()
+        with patch.dict(os.environ, {
+            "LYRICAL_SYNC_AUDIO_BUFFER_TRACE": "",
+            "LYRICAL_SYNC_AUDIO_BUFFER_TRACE_FILE": "",
+        }), patch("sys.stderr", output):
+            align._trace_audio_buffer("test_stage", pcm_bytes=16)
+        self.assertEqual(output.getvalue(), "")
+
+    def test_buffer_trace_writes_metadata_only_to_explicit_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            trace_path = Path(temp) / "buffer-trace.jsonl"
+            with patch.dict(os.environ, {
+                "LYRICAL_SYNC_AUDIO_BUFFER_TRACE": "1",
+                "LYRICAL_SYNC_AUDIO_BUFFER_TRACE_FILE": str(trace_path),
+            }):
+                align._trace_audio_buffer("test_stage", pcm_bytes=16, dtype="float32")
+            payload = json.loads(trace_path.read_text(encoding="utf-8"))
+        self.assertEqual(payload, {
+            "trace": "audio_buffer", "stage": "test_stage", "pcm_bytes": 16, "dtype": "float32"
+        })
+
+    def test_array_trace_info_reports_backing_owner_without_reading_samples(self):
+        class Flags:
+            owndata = False
+
+        backing = bytearray(32)
+
+        class ArrayView:
+            base = backing
+            nbytes = 16
+            dtype = "float32"
+            shape = (2, 2)
+            flags = Flags()
+
+        info = align._array_trace_info(ArrayView())
+        self.assertEqual(info["shape"], [2, 2])
+        self.assertEqual(info["nbytes"], 16)
+        self.assertFalse(info["owns_data"])
+        self.assertEqual(info["backing_type"], "bytearray")
+        self.assertEqual(info["backing_nbytes"], 32)
+        self.assertEqual(info["base_depth"], 1)
+
+
 class ModelIntegrityTests(unittest.TestCase):
     def test_valid_local_model_is_accepted(self):
         with tempfile.TemporaryDirectory() as folder:

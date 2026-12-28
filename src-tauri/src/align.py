@@ -28,6 +28,69 @@ def progress(status: str, message: str = "", percent: float = 0.0, code: str | N
     print(json.dumps(payload), file=sys.stderr, flush=True)
 
 
+def _array_trace_info(value):
+    """Return allocation metadata only; never inspect or serialize audio samples."""
+    if value is None:
+        return None
+    shape = getattr(value, "shape", None)
+    dtype = getattr(value, "dtype", None)
+    nbytes = getattr(value, "nbytes", None)
+    if nbytes is None:
+        try:
+            nbytes = int(value.numel()) * int(value.element_size())
+        except (AttributeError, TypeError, ValueError):
+            nbytes = None
+    owner = value
+    depth = 0
+    seen = set()
+    while id(owner) not in seen:
+        seen.add(id(owner))
+        base = getattr(owner, "base", None)
+        if base is None:
+            break
+        owner = base
+        depth += 1
+    owner_nbytes = getattr(owner, "nbytes", None)
+    if owner_nbytes is None:
+        try:
+            owner_nbytes = len(owner)
+        except (TypeError, AttributeError):
+            owner_nbytes = None
+    flags = getattr(value, "flags", None)
+    owns_data = getattr(flags, "owndata", None) if flags is not None else None
+    return {
+        "dtype": str(dtype) if dtype is not None else None,
+        "shape": [int(item) for item in shape] if shape is not None else None,
+        "nbytes": int(nbytes) if nbytes is not None else None,
+        "owns_data": bool(owns_data) if owns_data is not None else None,
+        "backing_type": type(owner).__name__,
+        "backing_nbytes": int(owner_nbytes) if owner_nbytes is not None else None,
+        "base_depth": depth,
+    }
+
+
+def _audio_buffer_trace_enabled():
+    return os.environ.get("LYRICAL_SYNC_AUDIO_BUFFER_TRACE") == "1"
+
+
+def _trace_audio_buffer(stage, **details):
+    """Opt-in byte/lifetime trace for QA; emits metadata without sample content."""
+    if not _audio_buffer_trace_enabled():
+        return
+    payload = {"trace": "audio_buffer", "stage": stage, **details}
+    line = json.dumps(payload, separators=(",", ":"))
+    path = os.environ.get("LYRICAL_SYNC_AUDIO_BUFFER_TRACE_FILE")
+    if path:
+        try:
+            with open(path, "a", encoding="utf-8") as trace_file:
+                trace_file.write(line + "\n")
+        except OSError:
+            # Diagnostics must not turn an otherwise valid alignment into a failure.
+            return
+    else:
+        print("AI_BUFFER_TRACE " + line, file=sys.stderr, flush=True)
+
+
 def detect_vocal_segments(waveform, sr=16000, hop=0.01, win=0.025,
                           rel_thresh=0.06, merge_gap=0.25, min_dur=0.15):
     """Energy-based voice activity on an (ideally isolated) vocal waveform.
@@ -175,7 +238,15 @@ def read_pcm_stream(reader, channels, max_bytes=1024 * 1024 * 1024):
     for offset in range(0, samples.size, 1_048_576):
         if not np.isfinite(samples[offset:offset + 1_048_576]).all():
             raise ValueError("Invalid audio PCM samples")
-    return samples.reshape(-1, channels)
+    frames = samples.reshape(-1, channels)
+    if _audio_buffer_trace_enabled():
+        _trace_audio_buffer(
+            "native_pcm_received",
+            pcm_bytes=len(payload),
+            sample_array=_array_trace_info(samples),
+            frames=_array_trace_info(frames),
+        )
+    return frames
 
 
 CTC_NATIVE_FRAME_SLACK = 6
@@ -421,18 +492,48 @@ def main():
                 raise ValueError("Invalid native audio stream format")
             frames = read_pcm_stream(sys.stdin.buffer, args.audio_channels)
             mono = frames.mean(axis=1, dtype=np.float32)
+            if _audio_buffer_trace_enabled():
+                _trace_audio_buffer(
+                    "native_pcm_downmixed",
+                    frames=_array_trace_info(frames),
+                    mono=_array_trace_info(mono),
+                    frames_share_mono_memory=bool(np.shares_memory(frames, mono)),
+                    sample_rate=args.audio_sample_rate,
+                )
             # frames is a view backed by the full interleaved PCM bytearray.
             # Release that potentially large input before resampling/inference.
             del frames
+            if _audio_buffer_trace_enabled():
+                _trace_audio_buffer("native_pcm_frame_views_released", mono=_array_trace_info(mono))
+            if args.audio_sample_rate != 16_000:
+                if _audio_buffer_trace_enabled():
+                    _trace_audio_buffer(
+                        "native_pcm_resample_started",
+                        mono=_array_trace_info(mono),
+                        source_rate=args.audio_sample_rate,
+                        target_rate=16_000,
+                    )
             audio_waveform = (mono if args.audio_sample_rate == 16_000 else
                               librosa.resample(mono, orig_sr=args.audio_sample_rate, target_sr=16_000))
+            if _audio_buffer_trace_enabled():
+                _trace_audio_buffer(
+                    "native_pcm_resample_complete",
+                    mono=_array_trace_info(mono),
+                    waveform=_array_trace_info(audio_waveform),
+                    waveform_is_mono=audio_waveform is mono,
+                    waveform_shares_mono_memory=bool(np.shares_memory(audio_waveform, mono)),
+                )
             # The 16 kHz case is still owned by audio_waveform; otherwise this
             # releases the temporary mono buffer before emission generation.
             del mono
+            if _audio_buffer_trace_enabled():
+                _trace_audio_buffer("native_pcm_mono_released", waveform=_array_trace_info(audio_waveform))
         else:
             # The pinned aligner wrapper copies librosa's already-float32 array.
             # Call the same decoder settings directly to keep one waveform allocation.
             audio_waveform, _ = librosa.load(args.audio, sr=16000, mono=True)
+            if _audio_buffer_trace_enabled():
+                _trace_audio_buffer("general_file_loaded", waveform=_array_trace_info(audio_waveform))
     except Exception as e:
         progress("error", f"오디오 로드 실패: {e}", code="audio")
         sys.exit(1)
@@ -522,12 +623,21 @@ def main():
     # ── Generate emissions before passing them into native CTC alignment ───────
 
     progress("analyzing", "Generating emissions…", 0.20)
+    if _audio_buffer_trace_enabled():
+        _trace_audio_buffer("emissions_started", waveform=_array_trace_info(audio_waveform))
     try:
         emissions, stride = generate_emissions(session, audio_waveform, batch_size=1)
     except Exception as e:
         session.close()
         progress("error", f"emissions 생성 실패: {e}", code="audio")
         sys.exit(1)
+    if _audio_buffer_trace_enabled():
+        _trace_audio_buffer(
+            "emissions_complete",
+            waveform=_array_trace_info(audio_waveform),
+            emissions=_array_trace_info(emissions),
+            stride=float(stride),
+        )
     session.close()
 
     # ── Preprocess text (word-level) ─────────────────────────────────────────
