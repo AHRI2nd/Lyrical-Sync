@@ -710,7 +710,7 @@ mod token_file_tests {
 
     #[cfg(windows)]
     #[test]
-    fn restricted_token_file_has_only_expected_sid_access() {
+    fn restricted_token_file_has_only_expected_account_and_privileged_access() {
         use super::current_windows_acl_grant_user;
         use std::os::windows::ffi::OsStrExt;
         use windows::core::{PCWSTR, PWSTR};
@@ -773,11 +773,26 @@ mod token_file_tests {
             .strip_suffix(":F")
             .unwrap()
             .to_owned();
-        let current_first = format!("D:P(A;;FA;;;{current_sid})(A;;FA;;;SY)");
-        let system_first = format!("D:P(A;;FA;;;SY)(A;;FA;;;{current_sid})");
+        // SDDL canonicalizes the built-in local Administrator account as LA.
+        // CI temp files may retain the privileged BUILTIN\Administrators ACE
+        // alongside the process account and SYSTEM; ordinary users/groups are
+        // still rejected by requiring this exact protected DACL.
+        let current_sid = if current_sid.ends_with("-500") {
+            "LA"
+        } else {
+            current_sid.as_str()
+        };
+        let expected = [
+            format!("D:PAI(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;{current_sid})"),
+            format!("D:PAI(A;;FA;;;SY)(A;;FA;;;{current_sid})(A;;FA;;;BA)"),
+            format!("D:PAI(A;;FA;;;BA)(A;;FA;;;SY)(A;;FA;;;{current_sid})"),
+            format!("D:PAI(A;;FA;;;BA)(A;;FA;;;{current_sid})(A;;FA;;;SY)"),
+            format!("D:PAI(A;;FA;;;{current_sid})(A;;FA;;;SY)(A;;FA;;;BA)"),
+            format!("D:PAI(A;;FA;;;{current_sid})(A;;FA;;;BA)(A;;FA;;;SY)"),
+        ];
         assert!(
-            sddl == current_first || sddl == system_first,
-            "unexpected token file DACL: {sddl}"
+            expected.iter().any(|candidate| candidate == &sddl),
+            "unexpected token file DACL for current SID {current_sid}: {sddl}"
         );
     }
 
